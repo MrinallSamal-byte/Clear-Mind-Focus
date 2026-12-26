@@ -1,0 +1,17 @@
+name: Feature Request
+description: Suggest a privacy-first improvement or new feature
+title: "[Feature]: "
+labels: [ "enhancement" ]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature idea
+      description: Describe the feature and how it helps users focus without invasive permissions.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Permissions or trade-offs
+      description: Does this require any new Android permission or background service?

@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Regain</string>
+    <string name="notification_listener_label">Regain Notification Shield</string>
+    <string name="device_admin_label">Regain Uninstall Protection</string>
+    <string name="device_admin_description">Prevents uninstalling Regain while Strict Mode or an active focus session is running.</string>
+    <string name="widget_streak_label">Regain Focus Streak</string>
+    <string name="widget_stats_label">Regain Screen Time &amp; Blocks</string>
+    <string name="widget_start_focus">Start Focus</string>
+    <string name="widget_quick_lock">Quick Lock</string>
+    <string name="widget_guard_header">REGAIN GUARD</string>
+    <string name="widget_zero_min">0m</string>
+    <string name="widget_zero">0</string>
+    <string name="widget_zero_pct">0%</string>
+    <string name="widget_screen_time_label">Screen time</string>
+    <string name="widget_blocks_saved_label">Blocks saved</string>
+    <string name="widget_ready_label">Ready to focus</string>
+    <string name="widget_default_streak">0d streak</string>
+    <string name="widget_default_focus_today">0m focused today</string>
+    <string name="widget_quickstart_label">Regain Quick Start</string>
+    <string name="widget_heatmap_label">Regain Habit Heatmap</string>
+    <string name="widget_quick_25">25m</string>
+    <string name="widget_quick_45">45m</string>
+    <string name="widget_quick_home">Calm Home</string>
+    <string name="widget_quickstart_title">QUICK FOCUS</string>
+    <string name="widget_heatmap_title">12-WEEK FOCUS HEATMAP</string>
+    <string name="quick_tile_label">Regain Focus</string>
+    <string name="shortcut_pomo_short">25m Pomodoro</string>
+    <string name="shortcut_pomo_long">Start 25-minute Pomodoro</string>
+    <string name="shortcut_deep_short">45m Focus</string>
+    <string name="shortcut_deep_long">Start 45-minute Deep Focus</string>
+    <string name="shortcut_home_short">Focus Home</string>
+    <string name="shortcut_home_long">Open minimalist Focus Home</string>
+    <string name="shortcut_blocks_short">Blocks</string>
+    <string name="shortcut_blocks_long">Manage app and site blocks</string>
+    <string name="vpn_service_label">Regain Local DNS Shield</string>
+</resources>

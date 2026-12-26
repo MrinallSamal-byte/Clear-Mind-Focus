@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_notif_focus"
+        android:shortcutId="quick_pomo_25"
+        android:shortcutLongLabel="@string/shortcut_pomo_long"
+        android:shortcutShortLabel="@string/shortcut_pomo_short">
+        <intent
+            android:action="com.regain.clone.shortcut.POMO_25"
+            android:targetClass="com.regain.clone.MainActivity"
+            android:targetPackage="com.regain.clone" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_notif_focus"
+        android:shortcutId="quick_deep_45"
+        android:shortcutLongLabel="@string/shortcut_deep_long"
+        android:shortcutShortLabel="@string/shortcut_deep_short">
+        <intent
+            android:action="com.regain.clone.shortcut.DEEP_45"
+            android:targetClass="com.regain.clone.MainActivity"
+            android:targetPackage="com.regain.clone" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_notif_focus"
+        android:shortcutId="open_focus_home"
+        android:shortcutLongLabel="@string/shortcut_home_long"
+        android:shortcutShortLabel="@string/shortcut_home_short">
+        <intent
+            android:action="com.regain.clone.shortcut.FOCUS_HOME"
+            android:targetClass="com.regain.clone.MainActivity"
+            android:targetPackage="com.regain.clone" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_notif_focus"
+        android:shortcutId="open_blocks"
+        android:shortcutLongLabel="@string/shortcut_blocks_long"
+        android:shortcutShortLabel="@string/shortcut_blocks_short">
+        <intent
+            android:action="com.regain.clone.shortcut.OPEN_BLOCKS"
+            android:targetClass="com.regain.clone.MainActivity"
+            android:targetPackage="com.regain.clone" />
+    </shortcut>
+</shortcuts>
