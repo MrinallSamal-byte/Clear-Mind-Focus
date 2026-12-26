@@ -25,7 +25,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -38,18 +37,19 @@ import java.util.concurrent.ConcurrentHashMap
  * Local on-device DNS-only VpnService.
  * Routes ONLY DNS queries sent to 10.111.222.2:53 through the TUN interface:
  * - Zero HTTP/HTTPS interception, zero TLS decryption, zero remote proxy servers.
- * - Blocked domains return NXDOMAIN instantaneously.
- * - Allowed domains are forwarded via protected UDP socket to system DNS servers (fallback 1.1.1.1 / 8.8.8.8).
+ * - Blocked domains return RFC 1035 NXDOMAIN instantaneously.
+ * - Allowed domains are forwarded via protected UDP socket to system DNS servers (fallback 1.1.1.1).
  */
 class RegainDnsVpnService : VpnService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var vpnInterface: ParcelFileDescriptor? = null
+    @Volatile private var vpnInterface: ParcelFileDescriptor? = null
     private var readJob: Job? = null
     private var sitesJob: Job? = null
     private val writeLock = Any()
     private val forwardLimiter = Semaphore(32)
     private val lastLoggedDomain = ConcurrentHashMap<String, Long>()
+    private var lastPruneMillis: Long = 0L
 
     @Volatile private var blockedSites: List<BlockedSiteEntity> = emptyList()
 
@@ -62,6 +62,8 @@ class RegainDnsVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always satisfy startForeground contract first on Android 8–16
+        startForegroundCompat(buildNotification())
         if (intent?.action == ACTION_STOP) {
             stopTunnel()
             stopSelf()
@@ -73,27 +75,34 @@ class RegainDnsVpnService : VpnService() {
 
     private fun startTunnel() {
         if (vpnInterface != null) return
+        if (prepare(this) != null) {
+            markDnsDisabled()
+            stopTunnel()
+            stopSelf()
+            return
+        }
         val builder = Builder()
             .setSession("Regain Local DNS Shield")
             .addAddress(VPN_CLIENT_IP, 32)
             .addDnsServer(VPN_DNS_IP)
             .addRoute(VPN_DNS_IP, 32)
-            .setMtu(1500)
+            .setMtu(TUN_MTU)
             .setBlocking(true)
 
         val pfd = runCatching { builder.establish() }.getOrNull() ?: run {
+            markDnsDisabled()
+            stopTunnel()
             stopSelf()
             return
         }
         vpnInterface = pfd
-        startForegroundCompat(buildNotification())
         runCatching { RegainApp.instance.updateServiceHealth { it.copy(dnsVpnRunning = true) } }
 
         val input = FileInputStream(pfd.fileDescriptor)
         val output = FileOutputStream(pfd.fileDescriptor)
 
         readJob = scope.launch {
-            val buffer = ByteArray(4096)
+            val buffer = ByteArray(2048)
             try {
                 while (vpnInterface != null) {
                     val length = input.read(buffer)
@@ -102,9 +111,10 @@ class RegainDnsVpnService : VpnService() {
                     handlePacket(packet, output)
                 }
             } catch (_: Exception) {
-                // Closed when stopping tunnel
+                // Closed when stopping tunnel or unexpected TUN error
             } finally {
-                runCatching { RegainApp.instance.updateServiceHealth { it.copy(dnsVpnRunning = false) } }
+                stopTunnel()
+                stopSelf()
             }
         }
     }
@@ -133,18 +143,25 @@ class RegainDnsVpnService : VpnService() {
         if (domain.isNotEmpty() && shouldBlockDomain(domain)) {
             val responseDns = buildNxDomainResponse(dnsPayload)
             val replyPacket = buildIpv4UdpPacket(dstIp, srcIp, dstPort, srcPort, responseDns)
-            synchronized(writeLock) { runCatching { output.write(replyPacket) } }
+            if (replyPacket.size <= TUN_MTU) {
+                synchronized(writeLock) { runCatching { output.write(replyPacket) } }
+            }
             logBlockedDomain(domain)
             return
         }
 
-        // Forward allowed DNS lookup via protected UDP socket
+        // Drop excess concurrent lookups instead of queueing unbounded coroutines
+        if (!forwardLimiter.tryAcquire()) return
         scope.launch {
-            forwardLimiter.withPermit {
+            try {
                 val upstream = pickUpstreamDns()
-                val replyDns = forwardDnsQuery(dnsPayload, upstream) ?: return@withPermit
+                val replyDns = forwardDnsQuery(dnsPayload, upstream) ?: return@launch
                 val replyPacket = buildIpv4UdpPacket(dstIp, srcIp, dstPort, srcPort, replyDns)
-                synchronized(writeLock) { runCatching { output.write(replyPacket) } }
+                if (replyPacket.size <= TUN_MTU) {
+                    synchronized(writeLock) { runCatching { output.write(replyPacket) } }
+                }
+            } finally {
+                forwardLimiter.release()
             }
         }
     }
@@ -171,6 +188,10 @@ class RegainDnsVpnService : VpnService() {
 
     private fun logBlockedDomain(domain: String) {
         val now = System.currentTimeMillis()
+        if (now - lastPruneMillis >= 5 * 60_000L) {
+            lastPruneMillis = now
+            lastLoggedDomain.entries.removeIf { now - it.value >= 5 * 60_000L }
+        }
         val prev = lastLoggedDomain[domain] ?: 0L
         runCatching {
             RegainApp.instance.updateServiceHealth {
@@ -196,10 +217,10 @@ class RegainDnsVpnService : VpnService() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val active = cm?.activeNetwork
         val servers = active?.let { cm.getLinkProperties(it)?.dnsServers }.orEmpty()
-        val candidate = servers.firstOrNull { addr ->
+        val ipv4 = servers.firstOrNull { addr ->
             addr is Inet4Address && addr.hostAddress != VPN_DNS_IP && !addr.isLoopbackAddress
         }
-        return candidate ?: InetAddress.getByName("1.1.1.1")
+        return ipv4 ?: InetAddress.getByName("1.1.1.1")
     }
 
     private fun forwardDnsQuery(query: ByteArray, upstream: InetAddress): ByteArray? {
@@ -209,7 +230,8 @@ class RegainDnsVpnService : VpnService() {
             if (!protect(socket)) return null
             socket.soTimeout = 2500
             socket.send(DatagramPacket(query, query.size, upstream, 53))
-            val recvBuf = ByteArray(1500)
+            // Cap UDP payload to 1472 bytes so IPv4 (20) + UDP (8) + payload <= 1500 MTU
+            val recvBuf = ByteArray(TUN_MTU - 28)
             val recvPacket = DatagramPacket(recvBuf, recvBuf.size)
             socket.receive(recvPacket)
             recvBuf.copyOf(recvPacket.length)
@@ -228,7 +250,7 @@ class RegainDnsVpnService : VpnService() {
             guard++
             val len = dns[idx].toInt() and 0xFF
             if (len == 0) break
-            if ((len and 0xC0) == 0xC0) break // compression pointer unsupported in question
+            if ((len and 0xC0) == 0xC0) break
             if (idx + 1 + len > dns.size) return ""
             if (sb.isNotEmpty()) sb.append('.')
             sb.append(String(dns, idx + 1, len, Charsets.US_ASCII))
@@ -237,15 +259,35 @@ class RegainDnsVpnService : VpnService() {
         return sb.toString().lowercase()
     }
 
+    /**
+     * Truncates right after the DNS Question section so trailing EDNS0 OPT records are not orphaned.
+     */
     private fun buildNxDomainResponse(query: ByteArray): ByteArray {
-        val resp = query.copyOf()
+        var idx = 12
+        var guard = 0
+        while (idx < query.size && guard < 128) {
+            guard++
+            val len = query[idx].toInt() and 0xFF
+            if (len == 0) {
+                idx++
+                break
+            }
+            if ((len and 0xC0) == 0xC0) {
+                idx += 2
+                break
+            }
+            if (idx + 1 + len > query.size) break
+            idx += 1 + len
+        }
+        val questionEnd = (idx + 4).coerceAtMost(query.size)
+        val resp = query.copyOf(questionEnd)
         // QR = 1, RD copied, RA = 1, RCODE = 3 (NXDOMAIN)
         resp[2] = ((resp[2].toInt() and 0x01) or 0x80).toByte()
         resp[3] = 0x83.toByte()
-        // ANCOUNT = 0, NSCOUNT = 0, ARCOUNT = 0
-        resp[6] = 0; resp[7] = 0
-        resp[8] = 0; resp[9] = 0
-        resp[10] = 0; resp[11] = 0
+        resp[4] = 0; resp[5] = 1 // QDCOUNT = 1
+        resp[6] = 0; resp[7] = 0 // ANCOUNT = 0
+        resp[8] = 0; resp[9] = 0 // NSCOUNT = 0
+        resp[10] = 0; resp[11] = 0 // ARCOUNT = 0
         return resp
     }
 
@@ -259,20 +301,20 @@ class RegainDnsVpnService : VpnService() {
         val udpLen = 8 + payload.size
         val totalLen = 20 + udpLen
         val out = ByteArray(totalLen)
-        out[0] = 0x45.toByte() // IPv4, IHL = 5
+        out[0] = 0x45.toByte()
         out[1] = 0x00
         writeUInt16(out, 2, totalLen)
         writeUInt16(out, 4, 0)
-        out[6] = 0x40; out[7] = 0x00 // DF
-        out[8] = 64 // TTL
-        out[9] = 17 // UDP
+        out[6] = 0x40; out[7] = 0x00
+        out[8] = 64
+        out[9] = 17
         System.arraycopy(srcIp, 0, out, 12, 4)
         System.arraycopy(dstIp, 0, out, 16, 4)
         writeUInt16(out, 10, ipv4Checksum(out, 0, 20))
         writeUInt16(out, 20, srcPort)
         writeUInt16(out, 22, dstPort)
         writeUInt16(out, 24, udpLen)
-        writeUInt16(out, 26, 0) // UDP checksum optional in IPv4
+        writeUInt16(out, 26, 0)
         System.arraycopy(payload, 0, out, 28, payload.size)
         return out
     }
@@ -301,13 +343,19 @@ class RegainDnsVpnService : VpnService() {
         data[offset + 1] = (value and 0xFF).toByte()
     }
 
+    private fun markDnsDisabled() {
+        runCatching { RegainApp.instance.settingsStore.update { it.copy(dnsVpnEnabled = false) } }
+    }
+
     private fun stopTunnel() {
-        readJob?.cancel()
+        val currentRead = readJob
         readJob = null
-        runCatching { vpnInterface?.close() }
+        currentRead?.cancel()
+        val pfd = vpnInterface
         vpnInterface = null
+        runCatching { pfd?.close() }
         runCatching { RegainApp.instance.updateServiceHealth { it.copy(dnsVpnRunning = false) } }
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
     }
 
     private fun startForegroundCompat(notification: Notification) {
@@ -337,6 +385,7 @@ class RegainDnsVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        markDnsDisabled()
         stopTunnel()
         stopSelf()
         super.onRevoke()
@@ -351,6 +400,7 @@ class RegainDnsVpnService : VpnService() {
 
     companion object {
         const val NOTIFICATION_ID = 4203
+        const val TUN_MTU = 1500
         const val VPN_CLIENT_IP = "10.111.222.1"
         const val VPN_DNS_IP = "10.111.222.2"
         const val ACTION_START = "com.regain.clone.dns.START"

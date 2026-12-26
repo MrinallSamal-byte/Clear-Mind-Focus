@@ -301,9 +301,37 @@ class RegainRepository(
             )
         }
         if (preset.blockSocialAlways) {
-            val socialPkgs = setOf("com.instagram.android", "com.facebook.katana", "com.zhiliaoapp.musically", "com.snapchat.android", "com.reddit.frontpage", "com.twitter.android")
-            db.appRuleDao().getAll().filter { it.packageName in socialPkgs }.forEach { rule ->
-                db.appRuleDao().upsert(rule.copy(isBlockedAlways = true, blockDuringFocus = true, updatedAt = System.currentTimeMillis()))
+            val targetPkgs = mapOf(
+                "com.instagram.android" to "Instagram",
+                "com.facebook.katana" to "Facebook",
+                "com.zhiliaoapp.musically" to "TikTok",
+                "com.snapchat.android" to "Snapchat",
+                "com.reddit.frontpage" to "Reddit",
+                "com.twitter.android" to "X",
+                "com.google.android.youtube" to "YouTube",
+                "com.netflix.mediaclient" to "Netflix",
+                "in.startv.hotstar" to "Hotstar",
+            )
+            val existingByPkg = db.appRuleDao().getAll().associateBy { it.packageName }
+            val installedPkgs = usageStatsRepository.getInstalledApps(usageStatsRepository.queryTodayUsage())
+                .map { it.packageName }.toSet()
+            val now = System.currentTimeMillis()
+            targetPkgs.forEach { (pkg, fallbackName) ->
+                val existing = existingByPkg[pkg]
+                if (existing != null) {
+                    db.appRuleDao().upsert(existing.copy(isBlockedAlways = true, blockDuringFocus = true, updatedAt = now))
+                } else if (pkg in installedPkgs) {
+                    db.appRuleDao().upsert(
+                        AppRuleEntity(
+                            packageName = pkg,
+                            appName = fallbackName,
+                            isBlockedAlways = true,
+                            blockDuringFocus = true,
+                            appClassification = "DISTRACTING",
+                            updatedAt = now,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -324,19 +352,53 @@ class RegainRepository(
     suspend fun importRulesetPack(rawJson: String): Result<String> {
         return ExportImportUtil.decodeRulesetPack(rawJson).map { pack ->
             val current = settingsStore.current
+            val now = System.currentTimeMillis()
+            val lockedNow = current.isStrictLockedNow(now)
             val safeCats = pack.blockedCategories.mapNotNull { name ->
                 runCatching { com.regain.clone.data.model.WebsiteCategory.valueOf(name) }.getOrNull()
             }.filter { !it.isPro || current.isProUnlocked }.toSet()
+
+            val existingRules = db.appRuleDao().getAll().associateBy { it.packageName }
+            val safeRules = pack.appRules.mapNotNull { rule ->
+                if (rule.packageName.isBlank()) return@mapNotNull null
+                val existing = existingRules[rule.packageName]
+                if (lockedNow && existing?.strictLock == true) return@mapNotNull existing
+                rule.copy(
+                    appName = rule.appName.take(60).ifBlank { rule.packageName.substringAfterLast('.') },
+                    dailyLimitMinutes = rule.dailyLimitMinutes.coerceIn(0, 1440),
+                    dailyOpenLimit = rule.dailyOpenLimit.coerceIn(0, 200),
+                    sessionAllowanceMinutes = rule.sessionAllowanceMinutes.coerceIn(0, 240),
+                    sessionCooldownMinutes = rule.sessionCooldownMinutes.coerceIn(0, 240),
+                    strictLock = rule.strictLock && current.isProUnlocked,
+                    tempAllowUntilMillis = 0L,
+                    updatedAt = now,
+                )
+            }
+            val safeSchedules = pack.schedules.mapNotNull { sch ->
+                if (sch.name.isBlank() || sch.daysOfWeek.isEmpty()) return@mapNotNull null
+                sch.copy(
+                    name = sch.name.take(60),
+                    startMinuteOfDay = sch.startMinuteOfDay.coerceIn(0, 1439),
+                    endMinuteOfDay = sch.endMinuteOfDay.coerceIn(0, 1439),
+                    isStrictMode = sch.isStrictMode && current.isProUnlocked,
+                )
+            }
+            val safeSites = pack.blockedSites.filter { it.domain.contains(".") }.map {
+                it.copy(domain = it.domain.trim().lowercase().take(120), label = it.label.take(80))
+            }
+
             db.withTransaction {
-                if (pack.appRules.isNotEmpty()) db.appRuleDao().upsertAll(pack.appRules)
-                if (pack.schedules.isNotEmpty()) db.scheduleDao().upsertAll(pack.schedules)
-                if (pack.blockedSites.isNotEmpty()) db.blockedSiteDao().upsertAll(pack.blockedSites)
+                if (safeRules.isNotEmpty()) db.appRuleDao().upsertAll(safeRules)
+                if (safeSchedules.isNotEmpty()) db.scheduleDao().upsertAll(safeSchedules)
+                if (safeSites.isNotEmpty()) db.blockedSiteDao().upsertAll(safeSites)
                 if (pack.youtubeRules.isNotEmpty()) db.youtubeRuleDao().upsertAll(pack.youtubeRules)
             }
             settingsStore.update {
+                val mergedCats = if (safeCats.isNotEmpty()) safeCats else it.blockedWebsiteCategories
                 it.copy(
                     dailyFocusGoalMinutes = pack.goalMinutes.coerceIn(15, 720),
-                    blockedWebsiteCategories = if (safeCats.isNotEmpty()) safeCats else it.blockedWebsiteCategories,
+                    blockedWebsiteCategories = mergedCats,
+                    adultContentBlockEnabled = com.regain.clone.data.model.WebsiteCategory.ADULT in mergedCats,
                 )
             }
             pack.name
@@ -381,15 +443,36 @@ class RegainRepository(
             val current = settingsStore.current
             val preservePro = current.isProUnlocked
             val now = System.currentTimeMillis()
-            // Never allow an imported backup to downgrade an active Strict Mode lock
-            val safeStrictLock = if (current.isStrictLockedNow(now)) {
+            val lockedNow = current.isStrictLockedNow(now)
+            // Never allow an imported backup to downgrade active Strict Lock, Partner PIN, Physical Key, or Cooldown Queue
+            val safeStrictLock = if (lockedNow) {
                 maxOf(current.strictLockUntilEpochMillis, p.settings.strictLockUntilEpochMillis)
             } else {
                 p.settings.strictLockUntilEpochMillis
             }
+            val safeGrayscale = p.settings.grayscaleStrength.let {
+                if (it.isNaN() || it.isInfinite()) 0.72f else it.coerceIn(0.2f, 0.85f)
+            }
             val sanitizedSettings = p.settings.copy(
                 isProUnlocked = preservePro,
                 strictLockUntilEpochMillis = safeStrictLock,
+                partnerPinEnabled = if (current.partnerPinEnabled) true else p.settings.partnerPinEnabled,
+                partnerPinHash = if (current.partnerPinEnabled) current.partnerPinHash else p.settings.partnerPinHash,
+                physicalKeyEnabled = if (current.physicalKeyEnabled) true else p.settings.physicalKeyEnabled,
+                physicalKeyValueHash = if (current.physicalKeyEnabled) current.physicalKeyValueHash else p.settings.physicalKeyValueHash,
+                physicalKeyLabel = if (current.physicalKeyEnabled) current.physicalKeyLabel else p.settings.physicalKeyLabel.take(40),
+                physicalKeyEmergencyLeft = if (current.physicalKeyEnabled) current.physicalKeyEmergencyLeft.coerceIn(0, 2) else p.settings.physicalKeyEmergencyLeft.coerceIn(0, 2),
+                ruleEditCooldownMinutes = maxOf(
+                    if (current.ruleEditCooldownMinutes > 0) current.ruleEditCooldownMinutes else 0,
+                    p.settings.ruleEditCooldownMinutes.coerceIn(0, 1440),
+                ),
+                pendingRuleChanges = if (current.pendingRuleChanges.isNotEmpty()) current.pendingRuleChanges else p.settings.pendingRuleChanges,
+                savedDndFilter = current.savedDndFilter,
+                stepUnlockTarget = p.settings.stepUnlockTarget.coerceIn(10, 200),
+                bedtimeStartMinute = p.settings.bedtimeStartMinute.coerceIn(0, 1439),
+                bedtimeEndMinute = p.settings.bedtimeEndMinute.coerceIn(0, 1439),
+                grayscaleStrength = safeGrayscale,
+                bonusGardenSeeds = p.settings.bonusGardenSeeds.coerceAtLeast(0),
                 defaultTimerMinutes = p.settings.defaultTimerMinutes.coerceIn(5, 240),
                 pomodoroFocusMinutes = p.settings.pomodoroFocusMinutes.coerceIn(5, 180),
                 pomodoroShortBreakMinutes = p.settings.pomodoroShortBreakMinutes.coerceIn(1, 30),
@@ -404,16 +487,29 @@ class RegainRepository(
                 targetExamName = p.settings.targetExamName.take(60),
             )
             db.withTransaction {
+                val preservedStrictRules = if (lockedNow) db.appRuleDao().getAll().filter { it.strictLock } else emptyList()
+                val preservedStrictSchedules = if (lockedNow) db.scheduleDao().getAll().filter { it.isStrictMode } else emptyList()
                 db.subjectDao().clear()
                 db.subjectDao().upsertAll(p.subjects.ifEmpty { defaultSubjects() })
                 db.focusSessionDao().clear()
                 db.focusSessionDao().insertAll(p.sessions)
                 db.appRuleDao().clear()
-                db.appRuleDao().upsertAll(p.appRules)
+                db.appRuleDao().upsertAll(
+                    p.appRules.map {
+                        it.copy(
+                            dailyLimitMinutes = it.dailyLimitMinutes.coerceIn(0, 1440),
+                            dailyOpenLimit = it.dailyOpenLimit.coerceIn(0, 200),
+                            sessionAllowanceMinutes = it.sessionAllowanceMinutes.coerceIn(0, 240),
+                            sessionCooldownMinutes = it.sessionCooldownMinutes.coerceIn(0, 240),
+                        )
+                    },
+                )
+                if (preservedStrictRules.isNotEmpty()) db.appRuleDao().upsertAll(preservedStrictRules)
                 db.appGroupDao().clear()
                 db.appGroupDao().upsertAll(p.appGroups)
                 db.scheduleDao().clear()
                 db.scheduleDao().upsertAll(p.schedules)
+                if (preservedStrictSchedules.isNotEmpty()) db.scheduleDao().upsertAll(preservedStrictSchedules)
                 db.blockedSiteDao().clear()
                 db.blockedSiteDao().upsertAll(p.blockedSites)
                 db.youtubeRuleDao().clear()

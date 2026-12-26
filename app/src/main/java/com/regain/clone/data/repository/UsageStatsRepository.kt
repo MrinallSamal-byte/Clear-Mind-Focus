@@ -51,9 +51,16 @@ class UsageStatsRepository(private val context: Context) {
     }
 
     fun getAppIcon(packageName: String): Drawable? {
-        if (iconCache.containsKey(packageName)) return iconCache[packageName]
+        synchronized(iconCache) {
+            if (iconCache.containsKey(packageName)) {
+                val cached = iconCache[packageName]
+                return cached?.constantState?.newDrawable()?.mutate() ?: cached
+            }
+        }
         val icon = runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull()
-        iconCache[packageName] = icon
+        synchronized(iconCache) {
+            iconCache[packageName] = icon
+        }
         return icon?.constantState?.newDrawable()?.mutate() ?: icon
     }
 

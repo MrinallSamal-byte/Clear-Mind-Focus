@@ -41,10 +41,18 @@ object QrCodeUtil {
 
     fun decodeFromBitmap(bitmap: Bitmap): String? {
         return runCatching {
-            val width = bitmap.width
-            val height = bitmap.height
+            val scaled = if (bitmap.width.toLong() * bitmap.height.toLong() > 2_000_000L) {
+                val factor = kotlin.math.sqrt(2_000_000.0 / (bitmap.width.toDouble() * bitmap.height.toDouble()))
+                val w = (bitmap.width * factor).toInt().coerceAtLeast(1)
+                val h = (bitmap.height * factor).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(bitmap, w, h, true)
+            } else {
+                bitmap
+            }
+            val width = scaled.width
+            val height = scaled.height
             val pixels = IntArray(width * height)
-            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            scaled.getPixels(pixels, 0, width, 0, 0, width, height)
             val source = RGBLuminanceSource(width, height, pixels)
             val binaryBitmap = BinaryBitmap(HybridBinarizer(source))
             val hints = mapOf(
@@ -63,19 +71,21 @@ object QrCodeUtil {
         }.getOrNull()
     }
 
-    fun shareBitmapPng(context: Context, bitmap: Bitmap, filename: String, title: String) {
-        val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-        val file = File(dir, filename)
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-        }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, title)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(intent, title))
+    fun shareBitmapPng(context: Context, bitmap: Bitmap, filename: String, title: String): Boolean {
+        return runCatching {
+            val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val file = File(dir, filename)
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, title))
+        }.isSuccess
     }
 }

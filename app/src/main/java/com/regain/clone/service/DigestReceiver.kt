@@ -81,6 +81,8 @@ class DigestReceiver : BroadcastReceiver() {
                 ) {
                     NotificationManagerCompat.from(context).notify(notifId, notif)
                 }
+            } catch (_: Exception) {
+                // Prevent BroadcastReceiver crash on unexpected storage/notification errors
             } finally {
                 pending.finish()
             }
@@ -91,7 +93,7 @@ class DigestReceiver : BroadcastReceiver() {
         const val ACTION_MORNING_BRIEFING = "com.regain.clone.digest.MORNING"
         const val ACTION_WEEKLY_DIGEST = "com.regain.clone.digest.WEEKLY"
 
-        fun scheduleAll(context: Context) {
+        fun syncSchedules(context: Context, settings: com.regain.clone.data.model.AppSettings) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val morningIntent = PendingIntent.getBroadcast(
                 context,
@@ -99,18 +101,17 @@ class DigestReceiver : BroadcastReceiver() {
                 Intent(context, DigestReceiver::class.java).setAction(ACTION_MORNING_BRIEFING),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val morningCal = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 8)
-                set(Calendar.MINUTE, 30)
-                set(Calendar.SECOND, 0)
-                if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+            if (settings.morningBriefingEnabled) {
+                val morningCal = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 8)
+                    set(Calendar.MINUTE, 30)
+                    set(Calendar.SECOND, 0)
+                    if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+                }
+                am.setInexactRepeating(AlarmManager.RTC_WAKEUP, morningCal.timeInMillis, AlarmManager.INTERVAL_DAY, morningIntent)
+            } else {
+                am.cancel(morningIntent)
             }
-            am.setInexactRepeating(
-                AlarmManager.RTC_WAKEUP,
-                morningCal.timeInMillis,
-                AlarmManager.INTERVAL_DAY,
-                morningIntent,
-            )
 
             val weeklyIntent = PendingIntent.getBroadcast(
                 context,
@@ -118,19 +119,23 @@ class DigestReceiver : BroadcastReceiver() {
                 Intent(context, DigestReceiver::class.java).setAction(ACTION_WEEKLY_DIGEST),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val weeklyCal = Calendar.getInstance().apply {
-                set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
-                set(Calendar.HOUR_OF_DAY, 20)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 7)
+            if (settings.weeklyDigestEnabled) {
+                val weeklyCal = Calendar.getInstance().apply {
+                    set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
+                    set(Calendar.HOUR_OF_DAY, 20)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 7)
+                }
+                am.setInexactRepeating(AlarmManager.RTC_WAKEUP, weeklyCal.timeInMillis, AlarmManager.INTERVAL_DAY * 7, weeklyIntent)
+            } else {
+                am.cancel(weeklyIntent)
             }
-            am.setInexactRepeating(
-                AlarmManager.RTC_WAKEUP,
-                weeklyCal.timeInMillis,
-                AlarmManager.INTERVAL_DAY * 7,
-                weeklyIntent,
-            )
+        }
+
+        fun scheduleAll(context: Context) {
+            val settings = runCatching { RegainApp.instance.settingsStore.current }.getOrNull() ?: return
+            syncSchedules(context, settings)
         }
     }
 }

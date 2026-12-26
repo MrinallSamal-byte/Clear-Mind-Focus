@@ -65,16 +65,21 @@ object ExportImportUtil {
         if (compact) compactJson.encodeToString(pack) else json.encodeToString(pack)
 
     fun decodeRulesetPack(rawJson: String): Result<FocusRulesetPack> {
-        if (rawJson.length > MAX_IMPORT_BYTES) {
+        if (rawJson.toByteArray(Charsets.UTF_8).size > MAX_IMPORT_BYTES) {
             return Result.failure(IllegalArgumentException("Ruleset pack exceeds 2 MB limit."))
         }
         return runCatching { json.decodeFromString<FocusRulesetPack>(rawJson) }
     }
 
+    fun encodeAppRule(rule: AppRuleEntity): String = compactJson.encodeToString(rule)
+
+    fun decodeAppRule(rawJson: String): AppRuleEntity? =
+        runCatching { json.decodeFromString<AppRuleEntity>(rawJson) }.getOrNull()
+
     fun encodeBackup(payload: RegainBackupPayload): String = json.encodeToString(payload)
 
     fun decodeBackup(rawJson: String): Result<RegainBackupPayload> {
-        if (rawJson.length > MAX_IMPORT_BYTES) {
+        if (rawJson.toByteArray(Charsets.UTF_8).size > MAX_IMPORT_BYTES) {
             return Result.failure(IllegalArgumentException("Backup payload exceeds 2 MB limit."))
         }
         return runCatching { json.decodeFromString<RegainBackupPayload>(rawJson) }
@@ -89,7 +94,7 @@ object ExportImportUtil {
     }
 
     fun decodeYoutubeList(rawJson: String): Result<YoutubeAllowlistBackup> {
-        if (rawJson.length > MAX_IMPORT_BYTES) {
+        if (rawJson.toByteArray(Charsets.UTF_8).size > MAX_IMPORT_BYTES) {
             return Result.failure(IllegalArgumentException("Allowlist JSON exceeds 2 MB limit."))
         }
         return runCatching { json.decodeFromString<YoutubeAllowlistBackup>(rawJson) }

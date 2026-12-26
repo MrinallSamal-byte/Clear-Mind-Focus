@@ -467,7 +467,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         Spacer(Modifier.height(12.dp))
                         Text("STEP 4 OF 4", style = MaterialTheme.typography.labelSmall, color = p.primary, fontWeight = FontWeight.Bold)
                         Text("Activate real\nprotection", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 35.sp), color = p.textPrimary)
-                        Text("All guards run 100% locally with NO Accessibility Service or Internet permission.", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
+                        Text("All guards run locally with ZERO Accessibility Service. INTERNET is only used if you enable the opt-in Local DNS Shield VPN.", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
                         GroupedSection(title = "Standard Guards (${perms.coreGrantedCount}/4 Active)") {
                             PermissionRow("Usage Access", "Real screen time & zero-Accessibility app blocking", perms.usageStatsGranted) {
                                 PermissionHelper.openUsageAccessSettings(context)

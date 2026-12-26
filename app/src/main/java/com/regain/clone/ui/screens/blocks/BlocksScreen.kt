@@ -55,6 +55,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.regain.clone.RegainApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.regain.clone.data.db.AppGroupEntity
 import com.regain.clone.data.db.AppRuleEntity
 import com.regain.clone.data.db.ScheduleEntity
@@ -125,10 +129,20 @@ fun BlocksScreen(
     var showImportYtDialog by remember { mutableStateOf(false) }
     var showPhysicalKeyDialog by remember { mutableStateOf(false) }
     var showPartnerPinDialog by remember { mutableStateOf(false) }
+    var pendingPinGate by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var scannedNfcTag by remember { mutableStateOf<String?>(null) }
     var newDomain by remember { mutableStateOf("") }
     var newYtAllow by remember { mutableStateOf("") }
     var newYtKeyword by remember { mutableStateOf("") }
+    val uiScope = rememberCoroutineScope()
+
+    fun requirePinThen(title: String, action: () -> Unit) {
+        if (settings.partnerPinEnabled) {
+            pendingPinGate = title to action
+        } else {
+            action()
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         RegainApp.instance.scannedNfcTagEvents.collect { tagHex ->
@@ -151,24 +165,44 @@ fun BlocksScreen(
 
     val stepPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { vm.refreshSystemState() }
+    ) { granted ->
+        vm.refreshSystemState()
+        if (granted) {
+            vm.updateSettings { s -> s.copy(stepUnlockEnabled = true) }
+        } else {
+            vm.toast("Physical Activity permission is needed for Step-Walk Unlock.")
+        }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { vm.refreshSystemState() }
 
-    val barcodeCameraLauncher = rememberLauncherForActivityResult(
+    val pairBarcodeLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicturePreview(),
     ) { bmp ->
-        if (bmp != null) {
-            val decoded = QrCodeUtil.decodeFromBitmap(bmp)
+        if (bmp == null) return@rememberLauncherForActivityResult
+        uiScope.launch {
+            val decoded = withContext(Dispatchers.IO) { QrCodeUtil.decodeFromBitmap(bmp) }
             if (decoded != null) {
-                if (settings.physicalKeyEnabled && vm.verifyPhysicalKey(decoded)) {
-                    vm.clearStrictLock()
-                } else {
-                    vm.savePhysicalKey(decoded, "Scanned Barcode / QR")
-                    showPhysicalKeyDialog = false
-                }
+                vm.savePhysicalKey(decoded, "Scanned Barcode / QR", authorized = true)
+                showPhysicalKeyDialog = false
+            } else {
+                vm.toast("Could not read QR/barcode — try brighter light or a printed QR.")
+            }
+        }
+    }
+
+    val unlockBarcodeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicturePreview(),
+    ) { bmp ->
+        if (bmp == null) return@rememberLauncherForActivityResult
+        uiScope.launch {
+            val decoded = withContext(Dispatchers.IO) { QrCodeUtil.decodeFromBitmap(bmp) }
+            when {
+                decoded == null -> vm.toast("Could not read QR/barcode — try again in brighter light.")
+                vm.verifyPhysicalKey(decoded) -> vm.clearStrictLock()
+                else -> vm.toast("Wrong key scanned — lock remains active.")
             }
         }
     }
@@ -555,7 +589,9 @@ fun BlocksScreen(
                                         putExtra(android.content.Intent.EXTRA_SUBJECT, "Regain YouTube Study Mode Allowlist")
                                         putExtra(android.content.Intent.EXTRA_TEXT, json)
                                     }
-                                    context.startActivity(android.content.Intent.createChooser(send, "Export Study Allowlist JSON"))
+                                    runCatching {
+                                        context.startActivity(android.content.Intent.createChooser(send, "Export Study Allowlist JSON"))
+                                    }.onFailure { vm.toast("No share app found.") }
                                 },
                             ) { Text("Export Allowlist JSON", color = p.secondary) }
                             TextButton(onClick = { showImportYtDialog = true }) {
@@ -878,8 +914,9 @@ fun BlocksScreen(
                     GlassCard {
                         Text("Mindful Pause Breathing Prompt", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                         Spacer(Modifier.height(4.dp))
-                        ToggleLine("Enable before guarded apps", settings.mindfulPauseEnabled) {
-                            vm.updateSettings { s -> s.copy(mindfulPauseEnabled = it) }
+                        ToggleLine("Enable before guarded apps", settings.mindfulPauseEnabled) { on ->
+                            if (!on) requirePinThen("Disable Mindful Pause") { vm.updateSettings { s -> s.copy(mindfulPauseEnabled = false) } }
+                            else vm.updateSettings { s -> s.copy(mindfulPauseEnabled = true) }
                         }
                         ToggleLine("Escalating Delays (5s → 10s → 15s → 20s)", settings.escalatingPauseEnabled) {
                             vm.updateSettings { s -> s.copy(escalatingPauseEnabled = it) }
@@ -907,14 +944,25 @@ fun BlocksScreen(
                             options = CognitiveChallengeMode.entries,
                             selected = settings.cognitiveChallengeMode,
                             labelOf = { it.label },
-                            onSelect = { vm.setCognitiveChallengeMode(it) },
+                            onSelect = { next ->
+                                if (next == CognitiveChallengeMode.OFF && settings.cognitiveChallengeMode != CognitiveChallengeMode.OFF) {
+                                    requirePinThen("Disable Cognitive Gate") { vm.setCognitiveChallengeMode(next) }
+                                } else {
+                                    vm.setCognitiveChallengeMode(next)
+                                }
+                            },
                         )
                         Spacer(Modifier.height(10.dp))
                         ToggleLine("Step-Walk Unlock", settings.stepUnlockEnabled) { on ->
                             if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !perms.activityRecognitionGranted) {
                                 stepPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                            } else if (!on) {
+                                requirePinThen("Disable Step-Walk Unlock") {
+                                    vm.updateSettings { s -> s.copy(stepUnlockEnabled = false) }
+                                }
+                            } else {
+                                vm.updateSettings { s -> s.copy(stepUnlockEnabled = true) }
                             }
-                            vm.updateSettings { s -> s.copy(stepUnlockEnabled = on) }
                         }
                         if (settings.stepUnlockEnabled) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -932,10 +980,13 @@ fun BlocksScreen(
 
                 // DIY Physical NFC / Printable QR / Barcode Key
                 item {
+                    val nowDate = java.time.LocalDate.now()
+                    val monthKey = nowDate.year * 100 + nowDate.monthValue
+                    val emergencyLeft = if (settings.physicalKeyResetMonthKey != monthKey) 2 else settings.physicalKeyEmergencyLeft
                     GlassCard(borderColor = if (settings.physicalKeyEnabled) p.proGold.copy(alpha = 0.6f) else p.surfaceBorder) {
                         Text("DIY Physical NFC / QR / Barcode Key", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                         Text(
-                            if (settings.physicalKeyEnabled) "Paired: ${settings.physicalKeyLabel} · ${settings.physicalKeyEmergencyLeft} emergency bypasses left this month"
+                            if (settings.physicalKeyEnabled) "Paired: ${settings.physicalKeyLabel} · $emergencyLeft emergency bypasses left this month"
                             else "Replace $59 hardware pucks using any NFC sticker, printed QR code, or household barcode.",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (settings.physicalKeyEnabled) p.proGold else p.textMuted,
@@ -943,13 +994,19 @@ fun BlocksScreen(
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
-                                onClick = { showPhysicalKeyDialog = true },
+                                onClick = {
+                                    if (settings.physicalKeyEnabled) {
+                                        requirePinThen("Re-Pair Physical Key") { showPhysicalKeyDialog = true }
+                                    } else {
+                                        showPhysicalKeyDialog = true
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = p.surfaceElevated, contentColor = p.textPrimary),
                             ) { Text(if (settings.physicalKeyEnabled) "Re-Pair Key" else "Pair Key") }
                             if (settings.physicalKeyEnabled) {
                                 Button(
-                                    onClick = { barcodeCameraLauncher.launch(null) },
+                                    onClick = { unlockBarcodeLauncher.launch(null) },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.buttonColors(containerColor = p.primaryDim, contentColor = p.primary),
                                 ) { Text("Scan Unlock") }
@@ -959,7 +1016,11 @@ fun BlocksScreen(
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                                 TextButton(onClick = { vm.usePhysicalKeyEmergencyBypass() }) { Text("Emergency Bypass", color = p.warning) }
-                                TextButton(onClick = { vm.clearPhysicalKey() }) { Text("Unpair", color = p.danger) }
+                                TextButton(onClick = {
+                                    requirePinThen("Unpair Physical Key") {
+                                        vm.clearPhysicalKey(authorized = settings.partnerPinEnabled)
+                                    }
+                                }) { Text("Unpair", color = p.danger) }
                             }
                         }
                     }
@@ -983,7 +1044,13 @@ fun BlocksScreen(
                                         .weight(1f)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (picked) p.secondary.copy(alpha = 0.2f) else p.surfaceElevated)
-                                        .clickable { vm.updateSettings { s -> s.copy(ruleEditCooldownMinutes = mins) } }
+                                        .clickable {
+                                            if (mins < settings.ruleEditCooldownMinutes) {
+                                                requirePinThen("Lower Rule Cooldown") { vm.setRuleEditCooldownMinutes(mins) }
+                                            } else {
+                                                vm.setRuleEditCooldownMinutes(mins)
+                                            }
+                                        }
                                         .padding(vertical = 7.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1153,14 +1220,27 @@ fun BlocksScreen(
         PhysicalKeySetupDialog(
             nfcAvailable = perms.nfcAvailable,
             scannedNfcTag = scannedNfcTag,
-            onPair = { raw, lbl -> vm.savePhysicalKey(raw, lbl) },
-            onScanQrCamera = { barcodeCameraLauncher.launch(null) },
+            onPair = { raw, lbl -> vm.savePhysicalKey(raw, lbl, authorized = true) },
+            onScanQrCamera = { pairBarcodeLauncher.launch(null) },
             onSharePrintableQr = { token ->
-                QrCodeUtil.generateQrBitmap(token, 720)?.let { bmp ->
+                val bmp = QrCodeUtil.generateQrBitmap(token, 720)
+                if (bmp != null) {
                     QrCodeUtil.shareBitmapPng(context, bmp, "regain_physical_key.png", "Print Regain Physical Key QR")
-                }
+                } else false
             },
-            onDismiss = { showPhysicalKeyDialog = false },
+            onDismiss = {
+                scannedNfcTag = null
+                showPhysicalKeyDialog = false
+            },
+        )
+    }
+    pendingPinGate?.let { (title, action) ->
+        PartnerPinConfirmDialog(
+            title = title,
+            subtitle = "Enter your Accountability Partner PIN to continue.",
+            onVerify = { vm.verifyPartnerPin(it) },
+            onSuccess = action,
+            onDismiss = { pendingPinGate = null },
         )
     }
     if (showPartnerPinDialog) {

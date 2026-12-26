@@ -1,5 +1,6 @@
 package com.regain.clone.service
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -12,6 +13,7 @@ import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.regain.clone.MainActivity
 import com.regain.clone.R
@@ -73,6 +75,7 @@ class UsageMonitorService : Service() {
     private var trackedDate: LocalDate = LocalDate.now()
     private val todayPauseAttempts = mutableMapOf<String, Int>()
     private val sessionCooldownUntil = mutableMapOf<String, Long>()
+    private val wasTempAllowedForPkg = mutableMapOf<String, Boolean>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -90,21 +93,25 @@ class UsageMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Always call startForeground first to avoid ForegroundServiceDidNotStartInTimeException
+        startForegroundCompat(buildNotification())
         if (intent?.action == ACTION_STOP) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
         val app = runCatching { RegainApp.instance }.getOrNull() ?: run {
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
         if (!app.repository.usageStatsRepository.hasUsageAccess()) {
             app.updateServiceHealth { it.copy(usageMonitorRunning = false) }
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        startForegroundCompat(buildNotification())
         app.updateServiceHealth {
             it.copy(usageMonitorRunning = true, lastMonitorPollMillis = System.currentTimeMillis())
         }
@@ -128,14 +135,27 @@ class UsageMonitorService : Service() {
                     break
                 }
 
-                // Midnight reset for escalating pause attempts & expired session cooldowns
+                // Midnight reset for escalating pause attempts; preserve active cooldowns spanning midnight
                 val today = LocalDate.now()
                 if (today != trackedDate) {
                     trackedDate = today
                     todayPauseAttempts.clear()
-                    sessionCooldownUntil.clear()
                 }
                 sessionCooldownUntil.entries.removeIf { it.value <= now }
+
+                // Skip tracking and overlays when screen is off or keyguard is locked
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                val screenLockedOrOff = pm?.isInteractive == false || km?.isKeyguardLocked == true
+                if (screenLockedOrOff) {
+                    lastForegroundPkg = ""
+                    activePkgSinceMillis = 0L
+                    app.updateServiceHealth {
+                        it.copy(usageMonitorRunning = true, lastMonitorPollMillis = now)
+                    }
+                    delay(1200L)
+                    continue
+                }
 
                 // Refresh aggregated daily usage cache every 20s
                 if (now - lastUsageRefreshMillis >= 20_000L) {
@@ -153,7 +173,7 @@ class UsageMonitorService : Service() {
                     cachedWifiSsid = readCurrentWifiSsid()
                 }
 
-                // Detect latest foreground app via UsageEvents (zero Accessibility permission)
+                // Detect latest foreground app via UsageEvents (strictly newer timestamps avoid double-counting)
                 val queryStart = (now - 8_000L).coerceAtLeast(lastEventTimestamp - 500L)
                 var latestPkg: String? = null
                 val events = runCatching { usm.queryEvents(queryStart, now) }.getOrNull()
@@ -161,7 +181,14 @@ class UsageMonitorService : Service() {
                     val event = UsageEvents.Event()
                     while (events.hasNextEvent()) {
                         events.getNextEvent(event)
-                        if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED && event.timeStamp >= lastEventTimestamp) {
+                        if (event.eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE ||
+                            event.eventType == UsageEvents.Event.KEYGUARD_SHOWN
+                        ) {
+                            latestPkg = ""
+                            lastEventTimestamp = event.timeStamp
+                        } else if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED &&
+                            event.timeStamp > lastEventTimestamp
+                        ) {
                             lastEventTimestamp = event.timeStamp
                             latestPkg = event.packageName
                         }
@@ -170,15 +197,21 @@ class UsageMonitorService : Service() {
 
                 val switchedApp = latestPkg != null && latestPkg != lastForegroundPkg
                 if (switchedApp) {
+                    val prev = lastForegroundPkg
                     lastForegroundPkg = latestPkg
-                    activePkgSinceMillis = now
+                    // Preserve active paced-session timer across Regain's own brief overlays
+                    if (latestPkg != packageName && prev != packageName) {
+                        activePkgSinceMillis = now
+                    } else if (activePkgSinceMillis == 0L && latestPkg.isNotEmpty() && latestPkg != packageName) {
+                        activePkgSinceMillis = now
+                    }
                 }
 
                 app.updateServiceHealth {
                     it.copy(
                         usageMonitorRunning = true,
                         lastMonitorPollMillis = now,
-                        monitorEventCount = if (latestPkg != null) it.monitorEventCount + 1 else it.monitorEventCount,
+                        monitorEventCount = if (!latestPkg.isNullOrEmpty()) it.monitorEventCount + 1 else it.monitorEventCount,
                         activeWifiSsid = cachedWifiSsid,
                     )
                 }
@@ -196,7 +229,10 @@ class UsageMonitorService : Service() {
                     // Enforce ScreenZen-style Paced Session allowance while staying inside an app
                     val rule = appRules[currentPkg]
                     val tempAllowed = rule != null && rule.tempAllowUntilMillis > now
-                    if (!tempAllowed && rule != null && rule.sessionAllowanceMinutes > 0 && rule.sessionCooldownMinutes > 0) {
+                    val tempJustExpired = wasTempAllowedForPkg[currentPkg] == true && !tempAllowed
+                    wasTempAllowedForPkg[currentPkg] = tempAllowed
+
+                    if (!tempAllowed && rule != null && rule.sessionAllowanceMinutes > 0 && rule.sessionCooldownMinutes > 0 && activePkgSinceMillis > 0L) {
                         val elapsedInApp = now - activePkgSinceMillis
                         if (elapsedInApp >= rule.sessionAllowanceMinutes * 60_000L) {
                             val cdUntil = now + rule.sessionCooldownMinutes * 60_000L
@@ -224,8 +260,8 @@ class UsageMonitorService : Service() {
                         ownPackageName = packageName,
                     )
                     val decision = BlockingEngine.evaluateAppLaunch(currentPkg, ctx)
-                    // Avoid re-popping Mindful Pause endlessly while the user is legitimately using an allowed app
-                    val skipRepeatPause = !switchedApp && decision.reason == BlockReason.MINDFUL_PAUSE
+                    // Avoid repeating Mindful Pause mid-session UNLESS a temp break just expired
+                    val skipRepeatPause = !switchedApp && !tempJustExpired && decision.reason == BlockReason.MINDFUL_PAUSE
                     if (decision.shouldBlock && !skipRepeatPause) {
                         if (showBlockOverlay(currentPkg, appLabel(currentPkg), decision, now)) {
                             if (decision.reason == BlockReason.MINDFUL_PAUSE) {

@@ -87,9 +87,10 @@ enum class CognitiveChallengeMode(val label: String) {
 data class PendingRuleChange(
     val id: String,
     val label: String,
-    val actionType: String, // "DISABLE_RULE", "RELEASE_STRICT", "DISABLE_PHYSICAL_KEY"
+    val actionType: String, // "WEAKEN_RULE", "RELEASE_STRICT", "DISABLE_PHYSICAL_KEY", "DISABLE_COOLDOWN"
     val targetId: String,
     val unlockAtMillis: Long,
+    val payloadJson: String = "",
 )
 
 @Serializable

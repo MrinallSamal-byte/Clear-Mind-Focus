@@ -129,6 +129,8 @@ object WidgetUpdater {
                     }
                     manager.updateAppWidget(id, views)
                 }
+            } catch (_: Exception) {
+                // Keep widget receiver crash-free on transient storage issues
             } finally {
                 onDone?.invoke()
             }
@@ -197,6 +199,8 @@ object WidgetUpdater {
                     }
                     manager.updateAppWidget(id, views)
                 }
+            } catch (_: Exception) {
+                // Keep widget receiver crash-free on transient storage issues
             } finally {
                 onDone?.invoke()
             }
@@ -242,6 +246,8 @@ object WidgetUpdater {
                     }
                     manager.updateAppWidget(id, views)
                 }
+            } catch (_: Exception) {
+                // Keep widget receiver crash-free on transient storage issues
             } finally {
                 onDone?.invoke()
             }

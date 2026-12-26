@@ -106,6 +106,10 @@ class FocusTimerService : Service() {
     private fun startSession() {
         val app = RegainApp.instance
         val current = app.timerState.value
+        if (current.isRunning) {
+            startForegroundCompat(buildNotification())
+            return
+        }
         val nextPhase = when (current.phase) {
             TimerPhase.IDLE -> TimerPhase.FOCUS
             TimerPhase.PAUSED -> current.pausedFromPhase
@@ -381,19 +385,30 @@ class FocusTimerService : Service() {
     }
 
     private fun applyAutoDnd(isFocusPhase: Boolean) {
-        val settings = RegainApp.instance.settingsStore.current
-        if (!settings.autoDndDuringFocus || !isFocusPhase) return
+        val app = RegainApp.instance
+        val settings = app.settingsStore.current
+        if (!isFocusPhase) {
+            restoreAutoDnd()
+            return
+        }
+        if (!settings.autoDndDuringFocus) return
         val nm = getSystemService(android.app.NotificationManager::class.java) ?: return
         if (!nm.isNotificationPolicyAccessGranted) return
-        if (previousDndFilter == null) {
-            previousDndFilter = nm.currentInterruptionFilter
+        if (previousDndFilter == null && settings.savedDndFilter == null) {
+            val prev = nm.currentInterruptionFilter
+            previousDndFilter = prev
+            app.settingsStore.update { it.copy(savedDndFilter = prev) }
+        } else if (previousDndFilter == null) {
+            previousDndFilter = settings.savedDndFilter
         }
         runCatching { nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY) }
     }
 
     private fun restoreAutoDnd() {
-        val prev = previousDndFilter ?: return
+        val app = RegainApp.instance
+        val prev = previousDndFilter ?: app.settingsStore.current.savedDndFilter ?: return
         previousDndFilter = null
+        app.settingsStore.update { it.copy(savedDndFilter = null) }
         val nm = getSystemService(android.app.NotificationManager::class.java) ?: return
         if (!nm.isNotificationPolicyAccessGranted) return
         runCatching { nm.setInterruptionFilter(prev) }
@@ -482,14 +497,19 @@ class FocusTimerService : Service() {
         if (st.mode != TimerMode.STOPWATCH && st.totalSeconds > 0) {
             val done = (st.totalSeconds - st.remainingSeconds).coerceIn(0, st.totalSeconds)
             builder.setProgress(st.totalSeconds, done, false)
-            if (st.isRunning) {
+            if (st.isRunning && st.phaseEndElapsedRealtime > 0L) {
+                val targetWall = System.currentTimeMillis() +
+                    (st.phaseEndElapsedRealtime - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
                 builder.setUsesChronometer(true)
                     .setChronometerCountDown(true)
-                    .setWhen(System.currentTimeMillis() + st.remainingSeconds * 1000L)
+                    .setWhen((targetWall / 1000L) * 1000L)
             }
         }
         if (Build.VERSION.SDK_INT >= 36) {
-            builder.extras.putBoolean("android.requestPromotedOngoing", true)
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            if (nm?.canPostPromotedNotifications() == true) {
+                builder.extras.putBoolean("android.requestPromotedOngoing", true)
+            }
         }
 
         if (!strictLocked) {
@@ -534,7 +554,7 @@ class FocusTimerService : Service() {
         fun sendAction(context: Context, action: String) {
             val intent = Intent(context, FocusTimerService::class.java).setAction(action)
             if (action == ACTION_START || action == ACTION_RESUME || action == ACTION_START_QUICK) {
-                context.startForegroundService(intent)
+                runCatching { context.startForegroundService(intent) }
             } else {
                 runCatching { context.startService(intent) }
             }

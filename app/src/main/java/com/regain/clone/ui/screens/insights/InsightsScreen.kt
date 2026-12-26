@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.regain.clone.data.engine.BurnoutStatus
 import com.regain.clone.data.engine.StatsCalculator
 import com.regain.clone.data.model.InsightsRange
@@ -83,6 +87,7 @@ fun InsightsScreen(
 
     var range by remember { mutableStateOf(InsightsRange.WEEK) }
     val effectiveRange = if (!settings.isProUnlocked && range.isPro) InsightsRange.WEEK else range
+    val uiScope = rememberCoroutineScope()
 
     val filteredSessions = remember(sessions, effectiveRange) {
         val cutoff = when (effectiveRange) {
@@ -148,16 +153,21 @@ fun InsightsScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {
-                        val card = ShareCardGenerator.generateWeeklyWrapCard(
-                            userName = settings.userName,
-                            focusScore = metrics.focusScore,
-                            weekFocusMinutes = metrics.weekFocusMinutes,
-                            streakDays = metrics.currentStreak,
-                            blocksSaved = blockEvents.count { it.timestampMillis >= TimeFormatters.startOfDaysAgoMillis(6) },
-                            leagueName = metrics.leagueTier.label,
-                            topSubject = subjectBreakdown.firstOrNull()?.name ?: "Deep Work",
-                        )
-                        QrCodeUtil.shareBitmapPng(context, card, "regain_weekly_wrap.png", "Share Weekly Focus Wrap")
+                        uiScope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                val card = ShareCardGenerator.generateWeeklyWrapCard(
+                                    userName = settings.userName,
+                                    focusScore = metrics.focusScore,
+                                    weekFocusMinutes = metrics.weekFocusMinutes,
+                                    streakDays = metrics.currentStreak,
+                                    blocksSaved = blockEvents.count { it.timestampMillis >= TimeFormatters.startOfDaysAgoMillis(6) },
+                                    leagueName = metrics.leagueTier.label,
+                                    topSubject = subjectBreakdown.firstOrNull()?.name ?: "Deep Work",
+                                )
+                                QrCodeUtil.shareBitmapPng(context, card, "regain_weekly_wrap.png", "Share Weekly Focus Wrap")
+                            }
+                            if (!ok) vm.toast("Could not open share sheet.")
+                        }
                     }) {
                         Icon(Icons.Rounded.Share, null, tint = p.secondary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -170,7 +180,8 @@ fun InsightsScreen(
                                 putExtra(Intent.EXTRA_SUBJECT, "Regain Focus Sessions CSV")
                                 putExtra(Intent.EXTRA_TEXT, csv)
                             }
-                            context.startActivity(Intent.createChooser(send, "Export Focus CSV"))
+                            runCatching { context.startActivity(Intent.createChooser(send, "Export Focus CSV")) }
+                                .onFailure { vm.toast("No share app found.") }
                         }
                     }) {
                         Icon(Icons.Rounded.Download, null, tint = p.primary, modifier = Modifier.size(16.dp))

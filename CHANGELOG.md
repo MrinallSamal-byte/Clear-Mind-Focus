@@ -2,6 +2,16 @@
 
 All notable changes to **Clear Mind Focus** are documented in this file.
 
+## [2.1.1] - 2026-12-27
+
+### Fixed
+- **Physical Key & QR safety (`BUG-01`, `BUG-02`, `BUG-16`)**: Split camera barcode launcher into dedicated pair vs unlock callbacks so wrong scans never overwrite the paired key; gated replacement/unpairing; added print-confirm preview before pairing generated QR tokens.
+- **Strict Lock & Partner PIN enforcement (`BUG-02`, `BUG-03`)**: Kept `isStrictLockedNow()` active independently of the Free/Pro test toggle, blocked switching to Free while locked, and wired `PartnerPinConfirmDialog` across weakening actions.
+- **Cooldown queue & rule integrity (`BUG-04`, `BUG-05`, `BUG-06`)**: Stored full serialized `AppRuleEntity` in `PendingRuleChange.payloadJson`, expanded weakening checks to all restriction fields, guarded lowering cooldowns, added UTF-8 byte-size validation, sanitized ruleset/backup imports, and preserved active PIN/key/cooldown/strict rules on restore.
+- **DNS VPN & UsageMonitor reliability (`BUG-07`, `BUG-08`, `BUG-09`, `BUG-13`)**: Called `startForeground()` before `builder.establish()`, truncated NXDOMAIN responses past the question section, capped DNS UDP responses to MTU 1500, bounded concurrent DNS forwarding, pruned `lastLoggedDomain`, cleared `dnsVpnEnabled` on revoke/failure, skipped tracking/overlays while screen is off/locked, fixed duplicate `ACTIVITY_RESUMED` counting, and re-triggered `MINDFUL_PAUSE` once after temp-break expiry.
+- **Timer, Auto-DND, Step-Unlock & Digests (`BUG-10`, `BUG-11`, `BUG-12`, `BUG-14`, `BUG-15`, `BUG-17`, `BUG-18`)**: Persisted `savedDndFilter` to survive process death and restore during auto-started breaks; prevented `startSession()` from resetting elapsed time; gated `Step-Walk Unlock` permission with a 10s fallback delay; added `DigestReceiver.syncSchedules()` cancellation + `catch` blocks; guarded `startQuickFocus()` against overwriting saved durations or paused sessions; expanded *Dopamine Detox* preset to installed social/streaming apps; updated onboarding privacy disclosure; declared `POST_PROMOTED_NOTIFICATIONS` gated behind `canPostPromotedNotifications()`.
+- **Stability & UI polish**: `SettingsStore` synchronization, `UsageStatsRepository.iconCache` locking, `QrCodeUtil` downsampling & safe sharing, off-Main-thread Weekly Wrap card rendering, `IntentCompat.getParcelableExtra` for NFC, monthly rollover display for emergency bypasses, and `FocusHomeScreen` copy alignment.
+
 ## [2.1.0] - 2026-12-27
 
 ### Added

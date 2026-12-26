@@ -225,8 +225,12 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
         _toastMessage.value = null
     }
 
-    private fun toast(msg: String) {
+    fun toast(msg: String) {
         _toastMessage.value = msg
+    }
+
+    fun syncDigestAlarms() {
+        com.regain.clone.service.DigestReceiver.syncSchedules(app, settingsStore.current)
     }
 
     fun openPaywall(reason: String? = null) {
@@ -246,6 +250,14 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleProStatus(unlocked: Boolean, planLabel: String? = null) {
+        if (!unlocked) {
+            val strictTimerActive = timerState.value.isRunning &&
+                timerState.value.protectionMode == FocusProtectionMode.STRICT
+            if (settings.value.isStrictLockedNow(System.currentTimeMillis()) || strictTimerActive) {
+                toast("Cannot switch to Free while a Strict Lock or Strict Focus session is active.")
+                return
+            }
+        }
         settingsStore.update { curr ->
             val nextTheme = if (!unlocked && curr.activeTheme.isPro) RegainThemeId.AURORA else curr.activeTheme
             val nextSounds = if (!unlocked) {
@@ -381,7 +393,10 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Focus Timer Controls ---
     fun selectTimerMode(mode: TimerMode) {
-        if (timerState.value.isRunning) return
+        if (timerState.value.isRunning || timerState.value.phase == TimerPhase.PAUSED) {
+            if (timerState.value.phase == TimerPhase.PAUSED) toast("End your paused session before switching modes.")
+            return
+        }
         val s = settings.value
         val secs = when (mode) {
             TimerMode.TIMER -> s.defaultTimerMinutes * 60
@@ -406,13 +421,15 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setTimerDurationMinutes(minutes: Int) {
-        if (timerState.value.isRunning) return
+    fun setTimerDurationMinutes(minutes: Int, persistSetting: Boolean = true) {
+        if (timerState.value.isRunning || timerState.value.phase == TimerPhase.PAUSED) return
         val clamped = minutes.coerceIn(1, 240)
-        if (timerState.value.mode == TimerMode.POMODORO) {
-            settingsStore.update { it.copy(pomodoroFocusMinutes = clamped) }
-        } else if (timerState.value.mode == TimerMode.TIMER) {
-            settingsStore.update { it.copy(defaultTimerMinutes = clamped) }
+        if (persistSetting) {
+            if (timerState.value.mode == TimerMode.POMODORO) {
+                settingsStore.update { it.copy(pomodoroFocusMinutes = clamped) }
+            } else if (timerState.value.mode == TimerMode.TIMER) {
+                settingsStore.update { it.copy(defaultTimerMinutes = clamped) }
+            }
         }
         app.updateTimerState {
             it.copy(
@@ -660,16 +677,23 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
             toast("Strict Mode lock prevents editing this rule right now.")
             return
         }
-        // Delayed cooldown guard when weakening an existing rule
+        // Delayed cooldown guard when weakening ANY restriction field on an existing rule
         val isWeakening = existing != null && (
             (existing.isBlockedAlways && !rule.isBlockedAlways) ||
-                (existing.dailyLimitMinutes > 0 && (rule.dailyLimitMinutes == 0 || rule.dailyLimitMinutes > existing.dailyLimitMinutes))
+                (existing.blockDuringFocus && !rule.blockDuringFocus) ||
+                (existing.mindfulPauseEnabled && !rule.mindfulPauseEnabled) ||
+                (existing.strictLock && !rule.strictLock) ||
+                (existing.dailyLimitMinutes > 0 && (rule.dailyLimitMinutes == 0 || rule.dailyLimitMinutes > existing.dailyLimitMinutes)) ||
+                (existing.dailyOpenLimit > 0 && (rule.dailyOpenLimit == 0 || rule.dailyOpenLimit > existing.dailyOpenLimit)) ||
+                (existing.sessionAllowanceMinutes > 0 && (rule.sessionAllowanceMinutes == 0 || rule.sessionAllowanceMinutes > existing.sessionAllowanceMinutes)) ||
+                (existing.sessionCooldownMinutes > 0 && rule.sessionCooldownMinutes < existing.sessionCooldownMinutes)
             )
         if (isWeakening && settings.value.ruleEditCooldownMinutes > 0) {
             queuePendingCooldown(
                 label = "Weaken rule: ${rule.appName}",
                 actionType = "WEAKEN_RULE",
                 targetId = rule.packageName,
+                payloadJson = ExportImportUtil.encodeAppRule(rule.copy(groupId = assignedGroupId)),
             )
             return
         }
@@ -725,6 +749,10 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun deleteAppGroup(group: AppGroupEntity) {
+        if (settings.value.isStrictLockedNow(System.currentTimeMillis())) {
+            toast("Strict Mode lock prevents deleting app groups right now.")
+            return
+        }
         viewModelScope.launch { repo.deleteAppGroup(group) }
     }
 
@@ -732,11 +760,19 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
         val isNew = schedules.value.none { it.id == schedule.id }
         if (isNew && schedules.value.size >= 1 && !requirePro("Unlimited Smart Schedules")) return
         val existing = schedules.value.firstOrNull { it.id == schedule.id }
+        if (existing?.isStrictMode == true && settings.value.isStrictLockedNow(System.currentTimeMillis())) {
+            toast("Strict Mode lock prevents modifying this schedule right now.")
+            return
+        }
         if (schedule.isStrictMode && existing?.isStrictMode != true && !requirePro("Strict Schedule Mode")) return
         viewModelScope.launch { repo.upsertSchedule(schedule) }
     }
 
     fun deleteSchedule(schedule: ScheduleEntity) {
+        if (schedule.isStrictMode && settings.value.isStrictLockedNow(System.currentTimeMillis())) {
+            toast("Strict Mode lock prevents deleting this schedule right now.")
+            return
+        }
         viewModelScope.launch { repo.deleteSchedule(schedule) }
     }
 
@@ -774,14 +810,26 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleBlockedSite(site: BlockedSiteEntity) {
+        if (site.isEnabled && settings.value.isStrictLockedNow(System.currentTimeMillis())) {
+            toast("Strict Mode lock prevents disabling blocked sites right now.")
+            return
+        }
         viewModelScope.launch { repo.toggleBlockedSite(site) }
     }
 
     fun deleteBlockedSite(site: BlockedSiteEntity) {
+        if (settings.value.isStrictLockedNow(System.currentTimeMillis())) {
+            toast("Strict Mode lock prevents removing blocked sites right now.")
+            return
+        }
         viewModelScope.launch { repo.deleteBlockedSite(site) }
     }
 
     fun toggleWebsiteCategory(category: WebsiteCategory) {
+        if (category in settings.value.blockedWebsiteCategories && settings.value.isStrictLockedNow(System.currentTimeMillis())) {
+            toast("Strict Mode lock prevents disabling category shields right now.")
+            return
+        }
         if (category.isPro && !requirePro("${category.label} Web Filter")) return
         settingsStore.update { curr ->
             val next = curr.blockedWebsiteCategories.toMutableSet()
@@ -874,6 +922,10 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Pro+ Upgrades (Features 1..16) ---
     fun applyPreset(preset: RoutinePreset) {
+        if (settings.value.isStrictLockedNow(System.currentTimeMillis())) {
+            toast("Strict Mode lock prevents changing presets right now.")
+            return
+        }
         viewModelScope.launch {
             repo.applyRoutinePreset(preset)
             app.audioEngine.updateVolumes(settingsStore.current.soundVolumes)
@@ -882,14 +934,34 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startQuickFocus(minutes: Int, mode: TimerMode) {
-        if (timerState.value.isRunning) {
+        if (!settings.value.onboardingCompleted) {
+            toast("Finish quick onboarding first.")
+            return
+        }
+        if (timerState.value.isRunning || timerState.value.phase == TimerPhase.PAUSED) {
             _activeTab.value = MainTab.FOCUS
+            if (timerState.value.phase == TimerPhase.PAUSED) toast("Resume or end your paused session first.")
             return
         }
         selectTimerMode(mode)
-        setTimerDurationMinutes(minutes)
+        setTimerDurationMinutes(minutes, persistSetting = false)
         _activeTab.value = MainTab.FOCUS
         startTimer()
+    }
+
+    fun setRuleEditCooldownMinutes(minutes: Int) {
+        val curr = settings.value.ruleEditCooldownMinutes
+        val clamped = minutes.coerceIn(0, 1440)
+        if (clamped < curr && curr > 0) {
+            queuePendingCooldown(
+                label = if (clamped == 0) "Disable cooldown" else "Lower cooldown to ${clamped}m",
+                actionType = "DISABLE_COOLDOWN",
+                targetId = clamped.toString(),
+            )
+            return
+        }
+        settingsStore.update { it.copy(ruleEditCooldownMinutes = clamped) }
+        toast(if (clamped == 0) "Rule cooldown off." else "Rule cooldown set to ${clamped}m.")
     }
 
     fun setPartnerPin(pin: String) {
@@ -917,7 +989,7 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
     fun verifyPartnerPin(pin: String): Boolean =
         !settings.value.partnerPinEnabled || PinSecurity.verifySecret(pin, settings.value.partnerPinHash)
 
-    fun queuePendingCooldown(label: String, actionType: String, targetId: String) {
+    fun queuePendingCooldown(label: String, actionType: String, targetId: String, payloadJson: String = "") {
         val mins = settings.value.ruleEditCooldownMinutes.coerceAtLeast(1)
         val item = PendingRuleChange(
             id = "cd_${java.util.UUID.randomUUID().toString().take(8)}",
@@ -925,6 +997,7 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
             actionType = actionType,
             targetId = targetId,
             unlockAtMillis = System.currentTimeMillis() + mins * 60_000L,
+            payloadJson = payloadJson,
         )
         settingsStore.update { it.copy(pendingRuleChanges = it.pendingRuleChanges + item) }
         toast("Cooldown queued: unlocks in ${mins}m.")
@@ -943,23 +1016,46 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             when (change.actionType) {
                 "WEAKEN_RULE" -> {
-                    val existing = repo.db.appRuleDao().getByPackage(change.targetId)
-                    if (existing != null) {
-                        repo.upsertAppRule(existing.copy(isBlockedAlways = false, dailyLimitMinutes = 0))
+                    val decoded = if (change.payloadJson.isNotBlank()) {
+                        ExportImportUtil.decodeAppRule(change.payloadJson)
+                    } else null
+                    if (decoded != null) {
+                        repo.upsertAppRule(decoded)
+                        appGroups.value.forEach { group ->
+                            val hasPkg = decoded.packageName in group.packages
+                            if (group.id == decoded.groupId && !hasPkg) {
+                                repo.upsertAppGroup(group.copy(packagesCsv = (group.packages + decoded.packageName).joinToString(",")))
+                            } else if (group.id != decoded.groupId && hasPkg) {
+                                repo.upsertAppGroup(group.copy(packagesCsv = (group.packages - decoded.packageName).joinToString(",")))
+                            }
+                        }
+                    } else {
+                        val existing = repo.db.appRuleDao().getByPackage(change.targetId)
+                        if (existing != null) repo.upsertAppRule(existing.copy(isBlockedAlways = false, dailyLimitMinutes = 0))
                     }
                 }
+                "DISABLE_COOLDOWN" -> {
+                    val nextMins = change.targetId.toIntOrNull()?.coerceIn(0, 1440) ?: 0
+                    settingsStore.update { it.copy(ruleEditCooldownMinutes = nextMins) }
+                }
                 "RELEASE_STRICT" -> clearStrictLock()
-                "DISABLE_PHYSICAL_KEY" -> clearPhysicalKey()
+                "DISABLE_PHYSICAL_KEY" -> {
+                    settingsStore.update { it.copy(physicalKeyEnabled = false, physicalKeyValueHash = "", physicalKeyLabel = "") }
+                }
             }
             settingsStore.update { it.copy(pendingRuleChanges = it.pendingRuleChanges.filterNot { c -> c.id == change.id }) }
             toast("Executed: ${change.label}")
         }
     }
 
-    fun savePhysicalKey(rawKeyValue: String, label: String) {
+    fun savePhysicalKey(rawKeyValue: String, label: String, authorized: Boolean = false) {
         val clean = rawKeyValue.trim()
         if (clean.isEmpty()) {
             toast("Empty tag/QR value.")
+            return
+        }
+        if (settings.value.physicalKeyEnabled && !authorized) {
+            toast("Verify your current key or Partner PIN before replacing it.")
             return
         }
         val now = java.time.LocalDate.now()
@@ -997,7 +1093,15 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
         return true
     }
 
-    fun clearPhysicalKey() {
+    fun clearPhysicalKey(authorized: Boolean = false) {
+        if (settings.value.physicalKeyEnabled && !authorized && settings.value.ruleEditCooldownMinutes > 0) {
+            queuePendingCooldown("Unpair Physical Key", "DISABLE_PHYSICAL_KEY", "")
+            return
+        }
+        if (settings.value.physicalKeyEnabled && !authorized && settings.value.isStrictLockedNow(System.currentTimeMillis())) {
+            toast("Scan your key or use Emergency Bypass while Strict Lock is active.")
+            return
+        }
         settingsStore.update {
             it.copy(physicalKeyEnabled = false, physicalKeyValueHash = "", physicalKeyLabel = "")
         }
@@ -1053,7 +1157,7 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
                         restored.isProUnlocked && restored.grayscaleOverlayEnabled,
                         restored.grayscaleStrength,
                     )
-                    if (!timerState.value.isRunning) {
+                    if (!timerState.value.isRunning && timerState.value.phase != TimerPhase.PAUSED) {
                         val secs = when (timerState.value.mode) {
                             TimerMode.TIMER -> restored.defaultTimerMinutes * 60
                             TimerMode.POMODORO -> restored.pomodoroFocusMinutes * 60

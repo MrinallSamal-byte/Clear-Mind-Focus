@@ -281,9 +281,11 @@ fun ProfileScreen(
                 }
                 ToggleLine("Morning Focus Briefing (8:30 AM)", settings.morningBriefingEnabled) {
                     vm.updateSettings { s -> s.copy(morningBriefingEnabled = it) }
+                    vm.syncDigestAlarms()
                 }
                 ToggleLine("Weekly Focus Wrap Digest (Sun 8 PM)", settings.weeklyDigestEnabled) {
                     vm.updateSettings { s -> s.copy(weeklyDigestEnabled = it) }
+                    vm.syncDigestAlarms()
                 }
                 ToggleLine("Burnout Guard & Adaptive Goals", settings.burnoutGuardEnabled) {
                     vm.updateSettings { s -> s.copy(burnoutGuardEnabled = it) }
@@ -341,7 +343,8 @@ fun ProfileScreen(
                                     putExtra(Intent.EXTRA_SUBJECT, "Regain Backup JSON")
                                     putExtra(Intent.EXTRA_TEXT, json)
                                 }
-                                context.startActivity(Intent.createChooser(send, "Export Regain Backup"))
+                                runCatching { context.startActivity(Intent.createChooser(send, "Export Regain Backup")) }
+                                    .onFailure { vm.toast("No share app found.") }
                             }
                         },
                         modifier = Modifier.weight(1f),
@@ -422,7 +425,7 @@ fun ProfileScreen(
                     color = p.textMuted,
                 )
                 Spacer(Modifier.height(4.dp))
-                Text("Regain Clone v2.1.0", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
+                Text("Clear Mind Focus v2.1.1", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
             }
         }
     }

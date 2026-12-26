@@ -134,6 +134,8 @@ class BlockOverlayActivity : ComponentActivity() {
                     sm?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null
                 }
                 val needSteps = stepEnabled && stepSensorAvailable && hasStepPerm && stepsTaken < stepTarget
+                val stepFallbackActive = stepEnabled && (!stepSensorAvailable || !hasStepPerm)
+                var fallbackSecondsLeft by remember(data.nonce) { mutableIntStateOf(if (stepFallbackActive) 10 else 0) }
 
                 DisposableEffect(data.nonce, stepEnabled, hasStepPerm, stepSensorAvailable) {
                     if (stepEnabled && hasStepPerm && stepSensorAvailable) {
@@ -152,11 +154,17 @@ class BlockOverlayActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(data.nonce, data.reason) {
+                LaunchedEffect(data.nonce, data.reason, stepFallbackActive) {
                     if (data.reason == BlockReason.MINDFUL_PAUSE) {
                         while (secondsLeft > 0) {
                             delay(1000L)
                             secondsLeft--
+                        }
+                    }
+                    if (stepFallbackActive) {
+                        while (fallbackSecondsLeft > 0) {
+                            delay(1000L)
+                            fallbackSecondsLeft--
                         }
                     }
                 }
@@ -276,7 +284,7 @@ class BlockOverlayActivity : ComponentActivity() {
                             }
                         }
 
-                        // Optional Step-Walk gate
+                        // Optional Step-Walk gate (with honest fallback delay if permission/sensor unavailable)
                         if (allowTempBreak && stepEnabled && stepSensorAvailable && hasStepPerm) {
                             Spacer(Modifier.height(12.dp))
                             GlassCard(borderColor = p.primary.copy(alpha = 0.5f)) {
@@ -292,6 +300,15 @@ class BlockOverlayActivity : ComponentActivity() {
                                     trackColor = p.surfaceBorder,
                                 )
                             }
+                        } else if (allowTempBreak && stepFallbackActive) {
+                            Spacer(Modifier.height(12.dp))
+                            GlassCard(borderColor = p.warning.copy(alpha = 0.5f)) {
+                                Text(
+                                    "Step sensor or Physical Activity permission unavailable — applying ${fallbackSecondsLeft}s calm delay instead.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = p.warning,
+                                )
+                            }
                         }
 
                         Spacer(Modifier.height(22.dp))
@@ -303,7 +320,7 @@ class BlockOverlayActivity : ComponentActivity() {
 
                         if (allowTempBreak) {
                             val pauseDone = data.reason != BlockReason.MINDFUL_PAUSE || secondsLeft == 0
-                            val canBypass = pauseDone && cognitiveSolved && !needSteps
+                            val canBypass = pauseDone && cognitiveSolved && !needSteps && fallbackSecondsLeft == 0
                             Spacer(Modifier.height(10.dp))
                             OutlinedButton(
                                 onClick = {
@@ -328,6 +345,7 @@ class BlockOverlayActivity : ComponentActivity() {
                                 Text(
                                     text = when {
                                         !pauseDone -> "Wait ${secondsLeft}s to decide"
+                                        fallbackSecondsLeft > 0 -> "Wait ${fallbackSecondsLeft}s (step fallback)"
                                         !cognitiveSolved -> "Solve challenge to unlock"
                                         needSteps -> "Walk ${stepTarget - stepsTaken} more steps"
                                         else -> "Allow 3-min break"

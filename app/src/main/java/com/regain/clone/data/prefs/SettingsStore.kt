@@ -28,15 +28,23 @@ class SettingsStore(context: Context) {
             .getOrDefault(AppSettings())
     }
 
+    private val lock = Any()
+
     fun update(transform: (AppSettings) -> AppSettings) {
-        val next = transform(_settings.value)
+        val next = synchronized(lock) {
+            val updated = transform(_settings.value)
+            _settings.value = updated
+            save(updated)
+            updated
+        }
         _settings.value = next
-        save(next)
     }
 
     fun replace(next: AppSettings) {
-        _settings.value = next
-        save(next)
+        synchronized(lock) {
+            _settings.value = next
+            save(next)
+        }
     }
 
     private fun save(value: AppSettings) {

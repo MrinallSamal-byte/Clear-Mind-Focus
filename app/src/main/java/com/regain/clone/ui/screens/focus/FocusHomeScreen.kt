@@ -148,7 +148,7 @@ fun FocusHomeOverlay(
                 Text("ESSENTIALS ONLY", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
                 if (essentials.isEmpty()) {
                     Text(
-                        "Tap the pencil icon above to pin up to 6 calm essential apps (Phone, Notes, Maps…).",
+                        "Tap the pencil icon above to pin up to 8 calm essential apps (Phone, Notes, Maps…).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = p.textMuted,
                     )

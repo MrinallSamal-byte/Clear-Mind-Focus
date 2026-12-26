@@ -23,24 +23,29 @@ class RegainQuickSettingsTile : TileService() {
         super.onClick()
         val app = runCatching { RegainApp.instance }.getOrNull() ?: return
         val timer = app.timerState.value
-        if (timer.isRunning) {
+        val nextRunning = if (timer.isRunning) {
             val isStrict = timer.protectionMode == FocusProtectionMode.STRICT && app.settingsStore.current.isProUnlocked
-            if (!isStrict) FocusTimerService.sendAction(this, FocusTimerService.ACTION_PAUSE)
+            if (!isStrict) {
+                FocusTimerService.sendAction(this, FocusTimerService.ACTION_PAUSE)
+                false
+            } else true
         } else {
             FocusTimerService.sendAction(this, FocusTimerService.ACTION_START_QUICK)
+            true
         }
-        refreshTile()
+        refreshTile(overrideRunning = nextRunning)
     }
 
-    private fun refreshTile() {
+    private fun refreshTile(overrideRunning: Boolean? = null) {
         val tile = qsTile ?: return
         val app = runCatching { RegainApp.instance }.getOrNull() ?: return
         val timer = app.timerState.value
-        tile.label = if (timer.isRunning) "Focusing" else "Regain Focus"
+        val running = overrideRunning ?: timer.isRunning
+        tile.label = if (running) "Focusing" else "Regain Focus"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (timer.isRunning) TimeFormatters.formatClock(timer.remainingSeconds) else "Tap to start"
+            tile.subtitle = if (running) TimeFormatters.formatClock(timer.remainingSeconds) else "Tap to start"
         }
-        tile.state = if (timer.isRunning) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.updateTile()
     }
 

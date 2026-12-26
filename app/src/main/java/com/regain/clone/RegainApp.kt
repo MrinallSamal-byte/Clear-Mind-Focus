@@ -65,7 +65,15 @@ class RegainApp : Application() {
         _timerState.value = _timerState.value.copy(totalSeconds = defaultSecs, remainingSeconds = defaultSecs)
 
         createNotificationChannels()
-        runCatching { com.regain.clone.service.DigestReceiver.scheduleAll(this) }
+        // Restore DND if the process was killed mid-session while Auto-DND was active
+        settingsStore.current.savedDndFilter?.let { prevFilter ->
+            val nm = getSystemService(NotificationManager::class.java)
+            if (nm?.isNotificationPolicyAccessGranted == true) {
+                runCatching { nm.setInterruptionFilter(prevFilter) }
+            }
+            settingsStore.update { it.copy(savedDndFilter = null) }
+        }
+        runCatching { com.regain.clone.service.DigestReceiver.syncSchedules(this, settingsStore.current) }
         appScope.launch { repository.ensureSeeded() }
     }
 

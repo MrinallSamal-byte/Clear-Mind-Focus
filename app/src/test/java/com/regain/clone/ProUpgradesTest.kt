@@ -158,4 +158,23 @@ class ProUpgradesTest {
         assertEquals("JEE Sprint", decoded.getOrThrow().name)
         assertEquals(300, decoded.getOrThrow().goalMinutes)
     }
+
+    @Test
+    fun strictLock_staysActiveRegardlessOfProToggle_andPendingRuleRoundTrips() {
+        val now = 1_700_000_000_000L
+        val settings = AppSettings(isProUnlocked = false, strictLockUntilEpochMillis = now + 60_000L)
+        assertTrue(settings.isStrictLockedNow(now))
+
+        val original = com.regain.clone.data.db.AppRuleEntity(
+            packageName = "com.instagram.android",
+            appName = "Instagram",
+            isBlockedAlways = false,
+            dailyLimitMinutes = 45,
+            sessionAllowanceMinutes = 10,
+            sessionCooldownMinutes = 5,
+        )
+        val json = ExportImportUtil.encodeAppRule(original)
+        val decoded = ExportImportUtil.decodeAppRule(json)
+        assertEquals(original, decoded)
+    }
 }

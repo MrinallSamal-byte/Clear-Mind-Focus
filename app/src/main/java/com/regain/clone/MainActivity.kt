@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import com.regain.clone.data.model.MainTab
 import com.regain.clone.data.model.RegainThemeId
@@ -163,16 +164,27 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private fun handleIncomingIntent(intent: Intent?) {
         val action = intent?.action ?: return
         when (action) {
-            "com.regain.clone.shortcut.POMO_25" -> viewModel.startQuickFocus(25, com.regain.clone.data.model.TimerMode.POMODORO)
-            "com.regain.clone.shortcut.DEEP_45" -> viewModel.startQuickFocus(45, com.regain.clone.data.model.TimerMode.TIMER)
-            "com.regain.clone.shortcut.FOCUS_HOME" -> viewModel.setFocusHomeOpen(true)
-            "com.regain.clone.shortcut.OPEN_BLOCKS" -> viewModel.selectTab(MainTab.BLOCKS)
+            "com.regain.clone.shortcut.POMO_25" -> {
+                intent.action = Intent.ACTION_MAIN
+                viewModel.startQuickFocus(25, com.regain.clone.data.model.TimerMode.POMODORO)
+            }
+            "com.regain.clone.shortcut.DEEP_45" -> {
+                intent.action = Intent.ACTION_MAIN
+                viewModel.startQuickFocus(45, com.regain.clone.data.model.TimerMode.TIMER)
+            }
+            "com.regain.clone.shortcut.FOCUS_HOME" -> {
+                intent.action = Intent.ACTION_MAIN
+                viewModel.setFocusHomeOpen(true)
+            }
+            "com.regain.clone.shortcut.OPEN_BLOCKS" -> {
+                intent.action = Intent.ACTION_MAIN
+                viewModel.selectTab(MainTab.BLOCKS)
+            }
             NfcAdapter.ACTION_TAG_DISCOVERED,
             NfcAdapter.ACTION_NDEF_DISCOVERED,
             NfcAdapter.ACTION_TECH_DISCOVERED,
             -> {
-                @Suppress("DEPRECATION")
-                val tag = intent.getParcelableExtra<Tag>(NfcAdapter.EXTRA_TAG)
+                val tag = IntentCompat.getParcelableExtra(intent, NfcAdapter.EXTRA_TAG, Tag::class.java)
                 val hex = tag?.id?.joinToString("") { "%02X".format(it) }.orEmpty()
                 if (hex.isNotEmpty()) {
                     RegainApp.instance.emitNfcTag(hex)

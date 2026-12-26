@@ -108,6 +108,7 @@ data class AppSettings(
     // #6 Auto-DND & Call Guard
     val autoDndDuringFocus: Boolean = false,
     val pauseOnPhoneCall: Boolean = true,
+    val savedDndFilter: Int? = null,
 
     // #7 Minimalist Focus Home
     val focusHomeEssentialPackages: Set<String> = emptySet(),
@@ -138,5 +139,6 @@ data class AppSettings(
     // #14 Burnout Guard & Adaptive Goals
     val burnoutGuardEnabled: Boolean = true,
 ) {
-    fun isStrictLockedNow(nowMillis: Long): Boolean = isProUnlocked && strictLockUntilEpochMillis > nowMillis
+    // Enforce Strict Lock independently of Pro test toggle so toggling Free cannot escape an active lock
+    fun isStrictLockedNow(nowMillis: Long): Boolean = strictLockUntilEpochMillis > nowMillis
 }

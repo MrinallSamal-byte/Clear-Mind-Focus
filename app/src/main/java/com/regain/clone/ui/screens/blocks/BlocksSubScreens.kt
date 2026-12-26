@@ -466,12 +466,36 @@ fun PhysicalKeySetupDialog(
     scannedNfcTag: String?,
     onPair: (rawKey: String, label: String) -> Unit,
     onScanQrCamera: () -> Unit,
-    onSharePrintableQr: (rawKey: String) -> Unit,
+    onSharePrintableQr: (rawKey: String) -> Boolean,
     onDismiss: () -> Unit,
 ) {
     val p = RegainColors.palette
     var label by remember { mutableStateOf("Desk Focus Key") }
-    val generatedQrToken = remember { "REGAIN-KEY-${UUID.randomUUID().toString().take(8).uppercase()}" }
+    var pendingQrToken by remember { mutableStateOf<String?>(null) }
+    var pendingQrBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+
+    pendingQrToken?.let { token ->
+        QrPreviewDialog(
+            title = "Confirm & Print QR Key",
+            subtitle = "Save or print this QR BEFORE pairing so you never lock yourself out.",
+            bitmap = pendingQrBitmap,
+            onShare = { onSharePrintableQr(token) },
+            onConfirmLabel = "Confirm & Pair Key",
+            onConfirm = {
+                if (pendingQrBitmap != null) {
+                    onPair(token, "$label (QR)")
+                    pendingQrToken = null
+                    pendingQrBitmap = null
+                    onDismiss()
+                }
+            },
+            onDismiss = {
+                pendingQrToken = null
+                pendingQrBitmap = null
+            },
+        )
+        return
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(24.dp), color = p.surface) {
@@ -509,9 +533,12 @@ fun PhysicalKeySetupDialog(
                 }
                 Button(
                     onClick = {
-                        onSharePrintableQr(generatedQrToken)
-                        onPair(generatedQrToken, "$label (QR)")
-                        onDismiss()
+                        val token = "REGAIN-KEY-${UUID.randomUUID().toString().take(8).uppercase()}"
+                        val bmp = com.regain.clone.util.QrCodeUtil.generateQrBitmap(token, 720)
+                        if (bmp != null) {
+                            pendingQrBitmap = bmp
+                            pendingQrToken = token
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = p.secondary.copy(alpha = 0.2f), contentColor = p.secondary),
@@ -535,6 +562,8 @@ fun QrPreviewDialog(
     subtitle: String,
     bitmap: android.graphics.Bitmap?,
     onShare: () -> Unit,
+    onConfirmLabel: String? = null,
+    onConfirm: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val p = RegainColors.palette
@@ -556,11 +585,60 @@ fun QrPreviewDialog(
                 } else {
                     Text("Payload too large for a single QR code — share as JSON file instead.", color = p.warning)
                 }
+                if (onConfirm != null && onConfirmLabel != null && bitmap != null) {
+                    Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth()) {
+                        Text(onConfirmLabel)
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text("Close", color = p.textMuted) }
                     if (bitmap != null) {
                         Button(onClick = onShare) { Text("Share PNG") }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PartnerPinConfirmDialog(
+    title: String,
+    subtitle: String,
+    onVerify: (String) -> Boolean,
+    onSuccess: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val p = RegainColors.palette
+    var pin by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(24.dp), color = p.surface) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { pin = it; failed = false },
+                    label = { Text("Enter Partner PIN") },
+                    singleLine = true,
+                    isError = failed,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (failed) {
+                    Text("Incorrect PIN.", style = MaterialTheme.typography.labelSmall, color = p.danger)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss) { Text("Cancel", color = p.textMuted) }
+                    Button(onClick = {
+                        if (onVerify(pin)) {
+                            onSuccess()
+                            onDismiss()
+                        } else {
+                            failed = true
+                        }
+                    }) { Text("Unlock") }
                 }
             }
         }
