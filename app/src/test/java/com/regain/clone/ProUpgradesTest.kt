@@ -35,11 +35,22 @@ class ProUpgradesTest {
         val h1 = PinSecurity.hashSecret("2468")
         val h2 = PinSecurity.hashSecret("2468")
         assertNotEquals("Salted hashes must differ", h1, h2)
+        assertTrue("Expected PBKDF2 format", h1.startsWith("pbkdf2:120000:"))
         assertTrue(PinSecurity.verifySecret("2468", h1))
         assertTrue(PinSecurity.verifySecret(" 2468 ", h2))
         assertFalse(PinSecurity.verifySecret("1357", h1))
         assertFalse(PinSecurity.verifySecret("", h1))
         assertFalse(PinSecurity.verifySecret("2468", "malformed"))
+        assertFalse(PinSecurity.verifySecret("2468", "pbkdf2:999:0011:2233"))
+
+        // Legacy salted SHA-256 verification compatibility
+        val salt = ByteArray(16) { it.toByte() }
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        md.update(salt)
+        md.update("1234".toByteArray(Charsets.UTF_8))
+        val legacy = "${salt.joinToString("") { "%02x".format(it) }}:${md.digest().joinToString("") { "%02x".format(it) }}"
+        assertTrue(PinSecurity.verifySecret("1234", legacy))
+        assertFalse(PinSecurity.verifySecret("0000", legacy))
     }
 
     @Test

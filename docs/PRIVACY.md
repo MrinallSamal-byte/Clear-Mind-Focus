@@ -12,7 +12,7 @@ Clear Mind Focus is built so your focus history, habits, and block rules belong 
 
 - **No Accessibility Service** — Clear Mind Focus never requests `BIND_ACCESSIBILITY_SERVICE` and never reads screen text, messages, passwords, or UI hierarchies of other apps.
 - **No `QUERY_ALL_PACKAGES`** — package discovery uses a scoped `<queries>` launcher intent only.
-- **Plaintext PINs / Physical Keys** — Accountability Partner PINs and Physical NFC/QR key values are hashed immediately with a 16-byte random salt (SHA-256) and never stored in plaintext.
+- **Plaintext PINs / Physical Keys** — Accountability Partner PINs and Physical NFC/QR key values are hashed immediately with a 16-byte random salt using **PBKDF2WithHmacSHA256** (120,000 iterations) and never stored in plaintext.
 
 ## Why `INTERNET` Is Declared
 
