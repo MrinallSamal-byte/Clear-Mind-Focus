@@ -111,7 +111,7 @@ fun ProfileScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 100.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
             start = 16.dp,
             end = 16.dp,
         ),
@@ -152,7 +152,6 @@ fun ProfileScreen(
         // Regain Pro Card + Instant Free/Pro Switcher
         item {
             GlassCard(
-                borderColor = p.proGold.copy(alpha = 0.7f),
                 backgroundColor = p.proGold.copy(alpha = 0.08f),
                 onClick = { vm.openPaywall() },
             ) {
@@ -621,7 +620,6 @@ fun ProPaywallDialog(
                     RegainPrimaryButton(
                         text = if (isProUnlocked) "Keep Regain Pro Active" else "Unlock Regain Pro Free",
                         accentStart = p.proGold,
-                        accentEnd = Color(0xFFFF8C42),
                         contentColor = Color.Black,
                         onClick = {
                             onSetPro(true, "Regain Pro $selectedPlan (Unlocked)")
@@ -659,6 +657,6 @@ private fun PlanCard(title: String, price: String, selected: Boolean, modifier: 
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(title, style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
-        Text(price, style = MaterialTheme.typography.titleMedium, color = if (selected) p.proGold else p.textPrimary, fontWeight = FontWeight.Bold)
+        Text(price, style = MaterialTheme.typography.titleMedium, color = if (selected) p.proGold else p.textPrimary, fontWeight = FontWeight.Medium)
     }
 }

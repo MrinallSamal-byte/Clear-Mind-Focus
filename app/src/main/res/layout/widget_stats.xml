@@ -12,7 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/widget_guard_header"
-        android:textColor="#8A9BB0"
+        android:textColor="#80858E"
         android:textSize="11sp"
         android:textStyle="bold" />
 
@@ -34,7 +34,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/widget_zero_min"
-                android:textColor="#F3F7FB"
+                android:textColor="#F1F2F4"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -42,7 +42,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/widget_screen_time_label"
-                android:textColor="#8A9BB0"
+                android:textColor="#80858E"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -57,7 +57,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/widget_zero"
-                android:textColor="#22E58B"
+                android:textColor="#4FD69C"
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
@@ -65,7 +65,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/widget_blocks_saved_label"
-                android:textColor="#8A9BB0"
+                android:textColor="#80858E"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -76,7 +76,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:text="@string/widget_ready_label"
-        android:textColor="#8A9BB0"
+        android:textColor="#80858E"
         android:textSize="12sp" />
 
     <TextView
@@ -87,7 +87,7 @@
         android:background="@drawable/widget_btn_bg"
         android:gravity="center"
         android:text="@string/widget_quick_lock"
-        android:textColor="#06120B"
+        android:textColor="#06140D"
         android:textSize="13sp"
         android:textStyle="bold" />
 </LinearLayout>

@@ -12,7 +12,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/widget_quickstart_title"
-        android:textColor="#8A9BB0"
+        android:textColor="#80858E"
         android:textSize="11sp"
         android:textStyle="bold" />
 
@@ -32,7 +32,7 @@
             android:background="@drawable/widget_btn_bg"
             android:gravity="center"
             android:text="@string/widget_quick_25"
-            android:textColor="#06120B"
+            android:textColor="#06140D"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -45,7 +45,7 @@
             android:background="@drawable/widget_btn_bg"
             android:gravity="center"
             android:text="@string/widget_quick_45"
-            android:textColor="#06120B"
+            android:textColor="#06140D"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -57,7 +57,7 @@
             android:background="@drawable/widget_bg"
             android:gravity="center"
             android:text="@string/widget_quick_home"
-            android:textColor="#22E58B"
+            android:textColor="#4FD69C"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

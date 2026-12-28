@@ -1,5 +1,14 @@
 package com.regain.clone
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import com.regain.clone.ui.theme.RegainColors
 import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
@@ -20,7 +29,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.LaunchedEffect
@@ -33,7 +41,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.view.WindowCompat
 import com.regain.clone.data.model.MainTab
-import com.regain.clone.data.model.RegainThemeId
+import com.regain.clone.ui.theme.paletteFor
 import com.regain.clone.data.model.TimerPhase
 import com.regain.clone.ui.components.RegainBottomNavBar
 import com.regain.clone.ui.components.RegainScreenBackdrop
@@ -94,7 +102,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             }
 
             LaunchedEffect(settings.activeTheme) {
-                val isLight = settings.activeTheme == RegainThemeId.PAPER_SEPIA
+                val isLight = paletteFor(settings.activeTheme).isLight
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = isLight
                     isAppearanceLightNavigationBars = isLight
@@ -123,14 +131,28 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                                 )
                             },
                         ) { innerPadding ->
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                when (activeTab) {
-                                    MainTab.FOCUS -> FocusScreen(vm = viewModel, contentPadding = innerPadding)
-                                    MainTab.BLOCKS -> BlocksScreen(vm = viewModel, contentPadding = innerPadding)
-                                    MainTab.INSIGHTS -> InsightsScreen(vm = viewModel, contentPadding = innerPadding)
-                                    MainTab.ROOMS -> RoomsScreen(vm = viewModel, contentPadding = innerPadding)
-                                    MainTab.PROFILE -> ProfileScreen(vm = viewModel, contentPadding = innerPadding)
+                            Box(Modifier.fillMaxSize()) {
+                                Crossfade(
+                                    targetState = activeTab,
+                                    modifier = Modifier.fillMaxSize(),
+                                    animationSpec = tween(220),
+                                    label = "tab",
+                                ) { tab ->
+                                    when (tab) {
+                                        MainTab.FOCUS -> FocusScreen(vm = viewModel, contentPadding = innerPadding)
+                                        MainTab.BLOCKS -> BlocksScreen(vm = viewModel, contentPadding = innerPadding)
+                                        MainTab.INSIGHTS -> InsightsScreen(vm = viewModel, contentPadding = innerPadding)
+                                        MainTab.ROOMS -> RoomsScreen(vm = viewModel, contentPadding = innerPadding)
+                                        MainTab.PROFILE -> ProfileScreen(vm = viewModel, contentPadding = innerPadding)
+                                    }
                                 }
+                                // Scrolled content must not run into the clock and battery icons.
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                                        .background(RegainColors.palette.background),
+                                )
                             }
                         }
                     }

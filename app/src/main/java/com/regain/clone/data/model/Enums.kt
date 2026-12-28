@@ -101,14 +101,15 @@ enum class RegainThemeId(
     val previewPrimaryHex: Long,
     val previewBgHex: Long,
 ) {
-    AURORA("Regain Aurora", "Obsidian & emerald glow", false, 0xFF22E58B, 0xFF0A0E14),
-    MINIMAL_ZEN("Minimal Zen", "Pure OLED black & silver", false, 0xFFE5EAF0, 0xFF000000),
-    MIDNIGHT_SPACE("Midnight Space", "Cosmos indigo & starfield", true, 0xFF5B9DFF, 0xFF070A16),
-    FOREST_RAIN("Forest Rain", "Deep pine & sage calm", true, 0xFF4FD1A5, 0xFF091310),
-    SUNSET_AMBER("Sunset Amber", "Warm dusk & coral gold", true, 0xFFFFB454, 0xFF140D0B),
-    LAVENDER_DUSK("Lavender Dusk", "Plum shadow & soft violet", true, 0xFFB08CFF, 0xFF0F0B18),
-    OCEAN_DEPTH("Ocean Depth", "Abyssal navy & aqua", true, 0xFF2CE0D0, 0xFF061117),
-    PAPER_SEPIA("Paper Sepia", "Warm daylight reading", true, 0xFF1F7A5C, 0xFFF5EFE3),
+    DAYLIGHT("Daylight", "Clean white & emerald", false, 0xFF137A53, 0xFFF7F8F9),
+    AURORA("Regain Aurora", "Charcoal & emerald", false, 0xFF4FD69C, 0xFF0E0F11),
+    MINIMAL_ZEN("Minimal Zen", "Pure OLED black & silver", false, 0xFFEDEDEF, 0xFF000000),
+    MIDNIGHT_SPACE("Midnight Space", "Ink & soft blue", true, 0xFF7AA7F5, 0xFF0C0E14),
+    FOREST_RAIN("Forest Rain", "Deep pine & sage calm", true, 0xFF7CC6A4, 0xFF0D110F),
+    SUNSET_AMBER("Sunset Amber", "Warm dusk & amber", true, 0xFFE8AC66, 0xFF12100E),
+    LAVENDER_DUSK("Lavender Dusk", "Plum shadow & soft violet", true, 0xFFAD97E8, 0xFF100E14),
+    OCEAN_DEPTH("Ocean Depth", "Deep slate & aqua", true, 0xFF5CC8C0, 0xFF0B1012),
+    PAPER_SEPIA("Paper Sepia", "Warm daylight reading", true, 0xFF1F6F52, 0xFFF7F5F0),
 }
 
 @Serializable

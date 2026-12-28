@@ -134,7 +134,7 @@ fun InsightsScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 100.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
             start = 16.dp,
             end = 16.dp,
         ),
@@ -147,7 +147,7 @@ fun InsightsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("Insights", style = MaterialTheme.typography.headlineLarge, color = p.textPrimary)
                     Text("Screen time, focus trends & milestones", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
                 }
@@ -171,7 +171,7 @@ fun InsightsScreen(
                     }) {
                         Icon(Icons.Rounded.Share, null, tint = p.secondary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Wrap", color = p.secondary, fontWeight = FontWeight.Bold)
+                        Text("Wrap", color = p.secondary, fontWeight = FontWeight.Medium)
                     }
                     TextButton(onClick = {
                         vm.exportCsvSessions { csv ->
@@ -186,7 +186,7 @@ fun InsightsScreen(
                     }) {
                         Icon(Icons.Rounded.Download, null, tint = p.primary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("CSV", color = p.primary, fontWeight = FontWeight.Bold)
+                        Text("CSV", color = p.primary, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -212,7 +212,7 @@ fun InsightsScreen(
                 metrics.focusScore >= 45 -> p.warning
                 else -> p.danger
             }
-            GlassCard(borderColor = scoreColor.copy(alpha = 0.55f)) {
+            GlassCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text("Daily Focus Score", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
@@ -283,13 +283,13 @@ fun InsightsScreen(
 
         // Focus World Companion Sanctuary Card
         item {
-            GlassCard(borderColor = p.primary.copy(alpha = 0.45f)) {
+            GlassCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Focus World · ${world.stageName}", style = MaterialTheme.typography.titleMedium, color = p.primary, fontWeight = FontWeight.Bold)
+                        Text("Focus World · ${world.stageName}", style = MaterialTheme.typography.titleMedium, color = p.primary, fontWeight = FontWeight.Medium)
                         Text(world.encouragingMessage, style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                     }
-                    Text("Lv ${world.stageLevel}", style = MaterialTheme.typography.titleLarge, color = p.primary, fontWeight = FontWeight.Bold)
+                    Text("Lv ${world.stageLevel}", style = MaterialTheme.typography.titleLarge, color = p.primary, fontWeight = FontWeight.Medium)
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(world.floraEmojis.joinToString(" "), fontSize = 22.sp)
@@ -312,7 +312,7 @@ fun InsightsScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Urge & Trigger Analytics", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                         if (peakHour != null) {
-                            Text("Peak: ${"%02d:00".format(peakHour)}", style = MaterialTheme.typography.labelMedium, color = p.warning, fontWeight = FontWeight.Bold)
+                            Text("Peak: ${"%02d:00".format(peakHour)}", style = MaterialTheme.typography.labelMedium, color = p.warning, fontWeight = FontWeight.Medium)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -334,7 +334,7 @@ fun InsightsScreen(
 
         // Burnout Guard & Adaptive Goal Card
         item {
-            GlassCard(borderColor = if (burnout.status == BurnoutStatus.HEALTHY) p.surfaceBorder else p.secondary.copy(alpha = 0.6f)) {
+            GlassCard(borderColor = if (burnout.status == BurnoutStatus.HEALTHY) null else p.secondary.copy(alpha = 0.6f)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Burnout Guard · ${burnout.headline}", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
@@ -342,7 +342,7 @@ fun InsightsScreen(
                     }
                     if (burnout.status == BurnoutStatus.LOWER_GOAL || burnout.status == BurnoutStatus.STRETCH_GOAL) {
                         TextButton(onClick = { vm.applySuggestedGoal(burnout.suggestedGoalMinutes) }) {
-                            Text("Set ${burnout.suggestedGoalMinutes}m", color = p.primary, fontWeight = FontWeight.Bold)
+                            Text("Set ${burnout.suggestedGoalMinutes}m", color = p.primary, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -357,7 +357,7 @@ fun InsightsScreen(
                         Text("Focus Heatmap (12 Weeks)", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                         Text("${TimeFormatters.formatDurationShort(metrics.totalFocusMinutes)} total lifetime focus", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
                     }
-                    Text("🔥 ${metrics.currentStreak}d", style = MaterialTheme.typography.titleLarge, color = p.primary, fontWeight = FontWeight.Bold)
+                    Text("🔥 ${metrics.currentStreak}d", style = MaterialTheme.typography.titleLarge, color = p.primary, fontWeight = FontWeight.Medium)
                 }
                 Spacer(Modifier.height(12.dp))
                 StreakHeatmap(days = heatmapDays)
@@ -409,7 +409,7 @@ fun InsightsScreen(
                     GlassCard(
                         modifier = Modifier.weight(1f),
                         contentPadding = 12.dp,
-                        borderColor = if (badge.unlocked) p.primary.copy(alpha = 0.65f) else p.surfaceBorder,
+                        borderColor = if (badge.unlocked) p.primary.copy(alpha = 0.65f) else null,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(badge.emoji, fontSize = 24.sp)
@@ -459,7 +459,7 @@ fun InsightsScreen(
                             TimeFormatters.formatDurationShort(s.durationSeconds / 60),
                             style = MaterialTheme.typography.titleMedium,
                             color = p.primary,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                         )
                         if (s.rating > 0) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -483,7 +483,7 @@ private fun KpiCard(title: String, value: String, subtitle: String, accent: Colo
     GlassCard(modifier = modifier, contentPadding = 14.dp) {
         Text(title, style = MaterialTheme.typography.labelMedium, color = p.textMuted)
         Spacer(Modifier.height(4.dp))
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = accent, fontWeight = FontWeight.Bold)
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = accent, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(2.dp))
         Text(subtitle, style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Start)
     }

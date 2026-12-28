@@ -20,7 +20,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/widget_default_streak"
-            android:textColor="#22E58B"
+            android:textColor="#4FD69C"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -29,7 +29,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/widget_zero_pct"
-            android:textColor="#8A9BB0"
+            android:textColor="#80858E"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -39,7 +39,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:text="@string/widget_default_focus_today"
-        android:textColor="#F3F7FB"
+        android:textColor="#F1F2F4"
         android:textSize="18sp"
         android:textStyle="bold" />
 
@@ -52,7 +52,7 @@
         android:max="100"
         android:progress="0"
         android:progressBackgroundTint="#1E2937"
-        android:progressTint="#22E58B" />
+        android:progressTint="#4FD69C" />
 
     <TextView
         android:id="@+id/widget_start_btn"
@@ -62,7 +62,7 @@
         android:background="@drawable/widget_btn_bg"
         android:gravity="center"
         android:text="@string/widget_start_focus"
-        android:textColor="#06120B"
+        android:textColor="#06140D"
         android:textSize="13sp"
         android:textStyle="bold" />
 </LinearLayout>

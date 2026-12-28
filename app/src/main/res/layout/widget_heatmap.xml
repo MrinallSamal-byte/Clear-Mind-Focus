@@ -19,7 +19,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/widget_heatmap_title"
-            android:textColor="#8A9BB0"
+            android:textColor="#80858E"
             android:textSize="11sp"
             android:textStyle="bold" />
 
@@ -28,7 +28,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/widget_default_streak"
-            android:textColor="#22E58B"
+            android:textColor="#4FD69C"
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>

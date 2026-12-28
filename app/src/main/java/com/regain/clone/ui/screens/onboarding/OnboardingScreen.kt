@@ -1,6 +1,15 @@
 package com.regain.clone.ui.screens.onboarding
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.regain.clone.ui.components.riseIn
+import com.regain.clone.ui.components.selectionBounce
+import com.regain.clone.ui.components.ConfettiBurst
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -58,7 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import com.regain.clone.data.model.GoalPreset
 import com.regain.clone.data.model.RegaMood
 import com.regain.clone.service.PermissionHelper
+import com.regain.clone.ui.components.BlockingRadar
 import com.regain.clone.ui.components.AppIconBadge
 import com.regain.clone.ui.components.GlassCard
 import com.regain.clone.ui.components.GroupDivider
@@ -93,12 +102,16 @@ fun OnboardingScreen(vm: RegainViewModel) {
     val settings by vm.settings.collectAsState()
 
     var step by remember { mutableIntStateOf(0) }
+    var showIntro by remember { mutableStateOf(false) }
+    var leavingIntro by remember { mutableStateOf(false) }
+    var showStory by remember { mutableStateOf(false) }
     var selectedGoal by remember { mutableStateOf(GoalPreset.DEEP_WORK) }
     var dailyFocusMin by remember { mutableIntStateOf(180) }
     var dailyScreenMin by remember { mutableIntStateOf(150) }
     var selectedApps by remember { mutableStateOf(emptySet<String>()) }
     var initializedDefaults by remember { mutableStateOf(false) }
     var appSearch by remember { mutableStateOf("") }
+    val haptics = LocalHapticFeedback.current
 
     // Default-select only distracting apps actually installed on this phone
     if (!initializedDefaults && installedApps.isNotEmpty()) {
@@ -117,7 +130,16 @@ fun OnboardingScreen(vm: RegainViewModel) {
     val totalSteps = 5
 
     RegainScreenBackdrop {
-        Column(
+        if (showStory) {
+            DotStory(
+                capMinutes = dailyScreenMin,
+                onSkip = { vm.completeOnboarding(selectedGoal, dailyFocusMin, dailyScreenMin, selectedApps) },
+                onFinished = {
+                    step = 3
+                    showStory = false
+                },
+            )
+        } else Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
@@ -136,8 +158,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(p.surface.copy(alpha = 0.7f))
-                            .border(1.dp, p.surfaceBorder.copy(alpha = 0.6f), CircleShape),
+                            .background(p.surface),
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = p.textPrimary, modifier = Modifier.size(19.dp))
                     }
@@ -149,19 +170,20 @@ fun OnboardingScreen(vm: RegainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     repeat(totalSteps) { idx ->
+                        val fill by animateFloatAsState(
+                            targetValue = if (idx <= step) 1f else 0f,
+                            animationSpec = tween(450, easing = FastOutSlowInEasing),
+                            label = "stepFill",
+                        )
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(4.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (idx <= step) {
-                                        Brush.horizontalGradient(listOf(p.primary, p.secondary))
-                                    } else {
-                                        Brush.horizontalGradient(listOf(p.surfaceBorder.copy(alpha = 0.65f), p.surfaceBorder.copy(alpha = 0.65f)))
-                                    },
-                                ),
-                        )
+                                .background(p.surfaceBorder),
+                        ) {
+                            Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(p.primary))
+                        }
                     }
                 }
                 TextButton(onClick = { vm.completeOnboarding(selectedGoal, dailyFocusMin, dailyScreenMin, selectedApps) }) {
@@ -169,7 +191,15 @@ fun OnboardingScreen(vm: RegainViewModel) {
                 }
             }
 
-            AnimatedContent(
+            if (showIntro) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    MascotIntro("Let's set things up\nbefore we focus", leaving = leavingIntro) {
+                        step = 1
+                        showIntro = false
+                        leavingIntro = false
+                    }
+                }
+            } else AnimatedContent(
                 targetState = step,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
@@ -187,7 +217,9 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        RegaMascot(mood = RegaMood.HAPPY, size = 148.dp)
+                        BlockingRadar(size = 280.dp) {
+                            RegaMascot(mood = RegaMood.HAPPY, size = 72.dp)
+                        }
                         Spacer(Modifier.height(18.dp))
                         ProBadge(
                             unlocked = settings.isProUnlocked,
@@ -199,6 +231,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                             style = MaterialTheme.typography.displayLarge.copy(fontSize = 42.sp, lineHeight = 46.sp),
                             color = p.textPrimary,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.riseIn(1),
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
@@ -206,10 +239,10 @@ fun OnboardingScreen(vm: RegainViewModel) {
                             style = MaterialTheme.typography.bodyLarge,
                             color = p.textSecondary,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp).riseIn(2),
                         )
                         Spacer(Modifier.height(28.dp))
-                        GroupedSection {
+                        GroupedSection(modifier = Modifier.riseIn(3)) {
                             FeatureHighlightRow(Icons.Rounded.PhoneDisabled, p.danger, "Stop Doomscrolling", "Breaks Instagram Reels, Shorts & Spotlight loops")
                             GroupDivider()
                             FeatureHighlightRow(Icons.Rounded.Lock, p.proGold, "Unbreakable Strict Mode", "Anti-cheat timer & Device Admin uninstall guard")
@@ -223,17 +256,20 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Spacer(Modifier.height(12.dp))
-                        Text("STEP 1 OF 4", style = MaterialTheme.typography.labelSmall, color = p.primary, fontWeight = FontWeight.Bold)
-                        Text("What are you\nfocusing on?", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 35.sp), color = p.textPrimary)
+                        MascotQuestion("What are you focusing on?")
                         Text("We'll tailor your timer presets, schedules, and study room recommendations.", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
                         Spacer(Modifier.height(8.dp))
-                        GoalPreset.entries.forEach { preset ->
+                        GoalPreset.entries.forEachIndexed { index, preset ->
                             val selected = selectedGoal == preset
                             val (icon, tint, sub) = goalVisuals(preset, p.primary, p.secondary, p.warning, p.danger)
                             GlassCard(
-                                onClick = { selectedGoal = preset },
+                                modifier = Modifier.riseIn(index).selectionBounce(selected),
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedGoal = preset
+                                },
                                 contentPadding = 14.dp,
-                                borderColor = if (selected) tint.copy(alpha = 0.75f) else p.surfaceBorder.copy(alpha = 0.6f),
+                                borderColor = if (selected) tint.copy(alpha = 0.75f) else null,
                                 backgroundColor = if (selected) tint.copy(alpha = 0.12f) else p.surface,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -252,7 +288,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         if (selected) {
-                                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = p.background, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -266,8 +302,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Spacer(Modifier.height(12.dp))
-                        Text("STEP 2 OF 4", style = MaterialTheme.typography.labelSmall, color = p.primary, fontWeight = FontWeight.Bold)
-                        Text("Design your\ndaily rhythm", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 35.sp), color = p.textPrimary)
+                        MascotQuestion("Design your daily rhythm", mood = if (dailyFocusMin >= 240) RegaMood.HAPPY else RegaMood.FOCUSING)
                         Text("Choose realistic targets you can hit every single day.", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
 
                         // Quick ambition presets
@@ -284,7 +319,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         }
 
                         // Daily Focus Goal Card
-                        GlassCard(contentPadding = 18.dp) {
+                        GlassCard(modifier = Modifier.riseIn(1), contentPadding = 18.dp) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column {
                                     Text("DAILY FOCUS GOAL", style = MaterialTheme.typography.labelSmall, color = p.textMuted, fontWeight = FontWeight.SemiBold)
@@ -312,7 +347,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         }
 
                         // Daily Screen Time Cap Card
-                        GlassCard(contentPadding = 18.dp) {
+                        GlassCard(modifier = Modifier.riseIn(2), contentPadding = 18.dp) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column {
                                     Text("SCREEN TIME CAP", style = MaterialTheme.typography.labelSmall, color = p.textMuted, fontWeight = FontWeight.SemiBold)
@@ -343,7 +378,8 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         val totalSum = (dailyFocusMin + dailyScreenMin).coerceAtLeast(1)
                         val focusShare = dailyFocusMin.toFloat() / totalSum.toFloat()
                         val estSavedYearlyHours = ((240 - dailyScreenMin).coerceAtLeast(30) * 365) / 60
-                        GlassCard(contentPadding = 16.dp, borderColor = p.primary.copy(alpha = 0.28f)) {
+                        val shownHours by animateIntAsState(estSavedYearlyHours, tween(600), label = "savedHours")
+                        GlassCard(modifier = Modifier.riseIn(3), contentPadding = 16.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RegaMascot(mood = if (dailyFocusMin >= 240) RegaMood.HAPPY else RegaMood.FOCUSING, size = 54.dp)
                                 Spacer(Modifier.width(12.dp))
@@ -358,7 +394,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                                         color = p.textPrimary,
                                     )
                                     Text(
-                                        "Est. ~${estSavedYearlyHours} hrs reclaimed per year",
+                                        "Est. ~${shownHours} hrs reclaimed per year",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = p.primary,
                                     )
@@ -376,7 +412,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                                     modifier = Modifier
                                         .weight(focusShare.coerceAtLeast(0.08f))
                                         .fillMaxHeight()
-                                        .background(Brush.horizontalGradient(listOf(p.primary, p.secondary))),
+                                        .background(p.primary),
                                 )
                                 Box(
                                     modifier = Modifier
@@ -387,9 +423,20 @@ fun OnboardingScreen(vm: RegainViewModel) {
                             }
                             Spacer(Modifier.height(6.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Focus ${(focusShare * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = p.primary, fontWeight = FontWeight.Bold)
-                                Text("Screen ${((1f - focusShare) * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = p.warning, fontWeight = FontWeight.Bold)
+                                Text("Focus ${(focusShare * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = p.primary, fontWeight = FontWeight.Medium)
+                                Text("Screen ${((1f - focusShare) * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = p.warning, fontWeight = FontWeight.Medium)
                             }
+                        }
+                        val screenDays = dailyScreenMin * 365 / (24 * 60)
+                        GlassCard(modifier = Modifier.riseIn(4), contentPadding = 16.dp) {
+                            Text("Your year at this cap", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                            Text(
+                                "Using all of it adds up to $screenDays full days on your phone.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = p.textMuted,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            YearDots(filledDays = screenDays)
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -406,8 +453,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         }
                         Column(modifier = Modifier.fillMaxSize()) {
                             Spacer(Modifier.height(12.dp))
-                            Text("STEP 3 OF 4", style = MaterialTheme.typography.labelSmall, color = p.primary, fontWeight = FontWeight.Bold)
-                            Text("Guard your top\ndistractions", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 35.sp), color = p.textPrimary)
+                            MascotQuestion("Guard your top distractions")
                             Text("${selectedApps.size} selected · showing ${filteredOnboardingApps.size} of ${installedApps.size} apps", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
@@ -427,10 +473,12 @@ fun OnboardingScreen(vm: RegainViewModel) {
                                 items(filteredOnboardingApps, key = { it.packageName }) { app ->
                                     val isSelected = app.packageName in selectedApps
                                     GlassCard(
+                                        modifier = Modifier.selectionBounce(isSelected),
                                         contentPadding = 12.dp,
-                                        borderColor = if (isSelected) p.primary.copy(alpha = 0.7f) else p.surfaceBorder.copy(alpha = 0.55f),
+                                        borderColor = if (isSelected) p.primary.copy(alpha = 0.7f) else null,
                                         backgroundColor = if (isSelected) p.primaryDim.copy(alpha = 0.35f) else p.surface,
                                         onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             selectedApps = if (isSelected) selectedApps - app.packageName else selectedApps + app.packageName
                                         },
                                     ) {
@@ -465,10 +513,11 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Spacer(Modifier.height(12.dp))
-                        Text("STEP 4 OF 4", style = MaterialTheme.typography.labelSmall, color = p.primary, fontWeight = FontWeight.Bold)
-                        Text("Activate real\nprotection", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 35.sp), color = p.textPrimary)
+                        val allGuardsOn = perms.coreGrantedCount >= 4
+                        MascotQuestion("Activate real protection", mood = if (allGuardsOn) RegaMood.HAPPY else RegaMood.SHIELD)
+                        if (allGuardsOn) ConfettiBurst()
                         Text("All guards run locally with ZERO Accessibility Service. INTERNET is only used if you enable the opt-in Local DNS Shield VPN.", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
-                        GroupedSection(title = "Standard Guards (${perms.coreGrantedCount}/4 Active)") {
+                        GroupedSection(title = "Standard Guards (${perms.coreGrantedCount}/4 Active)", modifier = Modifier.riseIn(1)) {
                             PermissionRow("Usage Access", "Real screen time & zero-Accessibility app blocking", perms.usageStatsGranted) {
                                 PermissionHelper.openUsageAccessSettings(context)
                             }
@@ -494,11 +543,21 @@ fun OnboardingScreen(vm: RegainViewModel) {
                 }
             }
 
+            if (step == 0 && !showIntro) {
+                RotatingLine(
+                    listOf("No account needed", "Everything stays on your phone", "No ads, no tracking"),
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
             RegainPrimaryButton(
                 text = if (step < totalSteps - 1) "Continue" else "Start Reclaiming Time",
                 trailingIcon = if (step < totalSteps - 1) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.AutoAwesome,
                 onClick = {
-                    if (step < totalSteps - 1) step++
+                    if (step == 0) {
+                        if (showIntro) leavingIntro = true else showIntro = true
+                    } else if (step == 2) showStory = true
+                    else if (step < totalSteps - 1) step++
                     else vm.completeOnboarding(selectedGoal, dailyFocusMin, dailyScreenMin, selectedApps)
                 },
                 modifier = Modifier.padding(top = 10.dp, bottom = 16.dp),
@@ -541,7 +600,7 @@ private fun PresetPill(
             .padding(vertical = 10.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = if (selected) p.primary else p.textPrimary, fontWeight = FontWeight.Bold)
+        Text(title, style = MaterialTheme.typography.labelLarge, color = if (selected) p.primary else p.textPrimary, fontWeight = FontWeight.Medium)
         Text(subtitle, style = MaterialTheme.typography.labelSmall, color = p.textMuted)
     }
 }

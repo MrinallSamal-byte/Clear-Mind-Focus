@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -45,16 +44,6 @@ fun RegaMascot(
         ),
         label = "regaBob",
     )
-    val glowAlpha by transition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = 0.45f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "regaGlow",
-    )
-
     val accent = when (mood) {
         RegaMood.WARNING -> p.danger
         RegaMood.SHIELD -> p.proGold
@@ -67,17 +56,6 @@ fun RegaMascot(
         val h = this.size.height
         val cx = w / 2f
         val cy = h / 2f + bob * (h / 100f)
-
-        // Ambient halo glow
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = glowAlpha), Color.Transparent),
-                center = Offset(cx, cy),
-                radius = w * 0.56f,
-            ),
-            radius = w * 0.56f,
-            center = Offset(cx, cy),
-        )
 
         // Strict Mode shield ring
         if (mood == RegaMood.SHIELD || mood == RegaMood.FOCUSING) {
@@ -110,7 +88,7 @@ fun RegaMascot(
         val bodyH = h * 0.52f
         val bodyTopLeft = Offset(cx - bodyW / 2f, cy - bodyH / 2f + h * 0.04f)
         drawRoundRect(
-            color = if (p.isLight) Color(0xFF20302A) else Color(0xFF15212E),
+            color = if (p.isLight) Color(0xFF26261F) else p.surfaceElevated,
             topLeft = bodyTopLeft,
             size = Size(bodyW, bodyH),
             cornerRadius = CornerRadius(w * 0.26f, w * 0.26f),
@@ -121,14 +99,6 @@ fun RegaMascot(
             size = Size(bodyW, bodyH),
             cornerRadius = CornerRadius(w * 0.26f, w * 0.26f),
             style = Stroke(width = w * 0.03f),
-        )
-
-        // Inner belly sheen
-        drawRoundRect(
-            color = accent.copy(alpha = 0.14f),
-            topLeft = Offset(cx - bodyW * 0.30f, cy + h * 0.06f),
-            size = Size(bodyW * 0.60f, bodyH * 0.34f),
-            cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
         )
 
         // Headphones when focusing

@@ -74,7 +74,7 @@ fun GoalProgressRing(
                 text = centerText,
                 style = MaterialTheme.typography.labelMedium,
                 color = p.textPrimary,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
             )
         }
     }
@@ -249,7 +249,7 @@ fun SubjectDonutChart(
                     TimeFormatters.formatDurationShort(totalMin),
                     style = MaterialTheme.typography.titleMedium,
                     color = p.textPrimary,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 Text("Total", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
             }

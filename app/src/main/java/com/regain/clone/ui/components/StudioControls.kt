@@ -1,6 +1,14 @@
 package com.regain.clone.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.composed
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -45,13 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -75,7 +80,7 @@ fun RegainSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     modifier: Modifier = Modifier,
     accentColor: Color? = null,
-    trackHeight: Dp = 6.dp,
+    trackHeight: Dp = 3.dp,
 ) {
     val p = RegainColors.palette
     val accent = accentColor ?: p.primary
@@ -120,59 +125,22 @@ fun RegainSlider(
             val usableW = (size.width - pad * 2f).coerceAtLeast(1f)
             val thumbX = pad + fraction * usableW
 
-            // Subtle recessed track
             drawRoundRect(
-                color = if (p.isLight) Color(0x1F000000) else Color(0x28FFFFFF),
+                color = p.surfaceBorder,
                 topLeft = Offset(pad, cy - h / 2f),
                 size = Size(usableW, h),
                 cornerRadius = CornerRadius(h / 2f, h / 2f),
             )
-
-            // Subtle tick markers along track
-            for (i in 1..4) {
-                val tx = pad + usableW * (i / 5f)
-                drawCircle(
-                    color = if (p.isLight) Color(0x24000000) else Color(0x26FFFFFF),
-                    radius = 1.5.dp.toPx(),
-                    center = Offset(tx, cy),
-                )
-            }
-
-            // Luminous active fill
             if (thumbX > pad) {
                 drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(accent.copy(alpha = 0.72f), accent),
-                        startX = pad,
-                        endX = thumbX,
-                    ),
+                    color = accent,
                     topLeft = Offset(pad, cy - h / 2f),
                     size = Size((thumbX - pad).coerceAtLeast(h), h),
                     cornerRadius = CornerRadius(h / 2f, h / 2f),
                 )
             }
-
-            // Soft radial glow around thumb
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = 0.36f), Color.Transparent),
-                    center = Offset(thumbX, cy),
-                    radius = 18.dp.toPx(),
-                ),
-                radius = 18.dp.toPx(),
-                center = Offset(thumbX, cy),
-            )
-            // Crisp white/surface ring thumb
-            drawCircle(
-                color = if (p.isLight) Color.White else Color(0xFFF5F9FC),
-                radius = 10.dp.toPx(),
-                center = Offset(thumbX, cy),
-            )
-            drawCircle(
-                color = accent,
-                radius = 5.dp.toPx(),
-                center = Offset(thumbX, cy),
-            )
+            drawCircle(color = accent, radius = 9.dp.toPx(), center = Offset(thumbX, cy))
+            drawCircle(color = p.background, radius = 3.dp.toPx(), center = Offset(thumbX, cy))
         }
     }
 }
@@ -191,7 +159,7 @@ fun RegainSwitch(
     val haptics = LocalHapticFeedback.current
     val onCol = activeColor ?: p.primary
     val trackColor by animateColorAsState(
-        targetValue = if (checked) onCol else if (p.isLight) Color(0x28000000) else Color(0x2AFFFFFF),
+        targetValue = if (checked) onCol else p.surfaceElevated,
         animationSpec = tween(220),
         label = "switchTrack",
     )
@@ -219,20 +187,21 @@ fun RegainSwitch(
                 .height(26.dp)
                 .clip(CircleShape)
                 .background(trackColor)
-                .border(
-                    width = 1.dp,
-                    color = if (checked) onCol.copy(alpha = 0.3f) else p.surfaceBorder.copy(alpha = 0.7f),
-                    shape = CircleShape,
-                ),
+                .border(1.dp, if (checked) onCol else p.surfaceBorder, CircleShape),
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
                     .size(22.dp)
-                    .shadow(2.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(if (checked && !p.isLight) Color(0xFF0A1410) else Color.White),
+                    .background(
+                        when {
+                            checked -> p.background
+                            p.isLight -> Color.White
+                            else -> p.textMuted
+                        },
+                    ),
             )
         }
     }
@@ -260,10 +229,9 @@ fun <T> RegainSegmentedControl(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (p.isLight) Color(0x12000000) else Color(0xFF0E141D))
-            .border(1.dp, p.surfaceBorder.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (p.isLight) p.surfaceElevated else p.surface)
             .padding(3.dp),
     ) {
         val segmentW = maxWidth / options.size.coerceAtLeast(1)
@@ -273,22 +241,14 @@ fun <T> RegainSegmentedControl(
             label = "segIndicator",
         )
 
-        // Sliding pill highlight
+        // Sliding highlight
         Box(
             modifier = Modifier
                 .offset(x = indicatorOffset)
                 .width(segmentW)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(11.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.24f),
-                            accent.copy(alpha = 0.14f),
-                        ),
-                    ),
-                )
-                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(11.dp)),
+                .clip(RoundedCornerShape(9.dp))
+                .background(if (p.isLight) p.surface else p.surfaceElevated),
         )
 
         Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -298,7 +258,7 @@ fun <T> RegainSegmentedControl(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(9.dp))
                         .clickable(
                             enabled = enabled,
                             interactionSource = remember { MutableInteractionSource() },
@@ -314,8 +274,11 @@ fun <T> RegainSegmentedControl(
                     Text(
                         text = labelOf(opt),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (isSelected) accent else p.textMuted,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = when {
+                            !isSelected -> p.textMuted
+                            accentColor != null && accentColor != p.primary -> accent
+                            else -> p.textPrimary
+                        },
                         maxLines = 1,
                     )
                 }
@@ -325,7 +288,7 @@ fun <T> RegainSegmentedControl(
 }
 
 /**
- * Luminous gradient primary action button with tactile press spring animation.
+ * Flat primary action button with a gentle press animation.
  */
 @Composable
 fun RegainPrimaryButton(
@@ -336,9 +299,9 @@ fun RegainPrimaryButton(
     trailingIcon: ImageVector? = null,
     enabled: Boolean = true,
     accentStart: Color? = null,
-    accentEnd: Color? = null,
     contentColor: Color? = null,
     height: Dp = 54.dp,
+    glow: Boolean = false,
 ) {
     val p = RegainColors.palette
     val haptics = LocalHapticFeedback.current
@@ -350,8 +313,7 @@ fun RegainPrimaryButton(
         label = "btnScale",
     )
 
-    val start = accentStart ?: p.primary
-    val end = accentEnd ?: p.secondary.let { if (p.id.isPro) it else Color(0xFF19C3A8) }
+    val fill = accentStart ?: p.primary
     val fg = contentColor ?: p.onPrimary
 
     Box(
@@ -359,29 +321,9 @@ fun RegainPrimaryButton(
             .fillMaxWidth()
             .height(height)
             .scale(scale)
-            .drawBehind {
-                if (enabled) {
-                    drawRoundRect(
-                        color = start.copy(alpha = 0.28f),
-                        topLeft = Offset(8f, 10f),
-                        size = Size(size.width - 16f, size.height),
-                        cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
-                    )
-                }
-            }
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                if (enabled) {
-                    Brush.horizontalGradient(listOf(start, end))
-                } else {
-                    Brush.horizontalGradient(listOf(p.surfaceElevated, p.surfaceElevated))
-                },
-            )
-            .border(
-                width = 1.dp,
-                color = if (enabled) Color.White.copy(alpha = 0.22f) else p.surfaceBorder,
-                shape = RoundedCornerShape(16.dp),
-            )
+            .then(if (glow && enabled) Modifier.buttonGlow(fill) else Modifier)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (enabled) fill else p.surfaceElevated)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -405,7 +347,6 @@ fun RegainPrimaryButton(
                 text = text,
                 style = MaterialTheme.typography.titleMedium,
                 color = if (enabled) fg else p.textMuted,
-                fontWeight = FontWeight.Bold,
             )
             if (trailingIcon != null) {
                 Spacer(Modifier.width(8.dp))
@@ -416,7 +357,7 @@ fun RegainPrimaryButton(
 }
 
 /**
- * Tinted squircle icon tile (Apple Settings / Linear / Opal aesthetic).
+ * Neutral icon tile; only the glyph carries colour.
  */
 @Composable
 fun IconTile(
@@ -426,16 +367,12 @@ fun IconTile(
     size: Dp = 38.dp,
     iconSize: Dp = 20.dp,
 ) {
+    val p = RegainColors.palette
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(11.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.10f)),
-                ),
-            )
-            .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(11.dp)),
+            .clip(RoundedCornerShape(10.dp))
+            .background(p.surfaceElevated),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
@@ -461,33 +398,20 @@ fun GroupedSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = title.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = p.textMuted,
-                    fontWeight = FontWeight.SemiBold,
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = p.textSecondary,
                 )
                 trailing?.invoke()
             }
         }
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = p.surface,
-            border = BorderStroke(1.dp, p.surfaceBorder.copy(alpha = 0.6f)),
+            border = if (p.isLight) BorderStroke(1.dp, p.surfaceBorder) else null,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                if (p.isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.035f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-                content = content,
-            )
+            Column(modifier = Modifier.fillMaxWidth(), content = content)
         }
     }
 }
@@ -498,6 +422,45 @@ fun GroupDivider(startInset: Dp = 64.dp) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startInset, end = 16.dp),
         thickness = 0.6.dp,
-        color = p.surfaceBorder.copy(alpha = 0.65f),
+        color = p.surfaceBorder,
     )
+}
+
+/** A breathing halo around the button and a light stripe that crosses it now and then. */
+private fun Modifier.buttonGlow(color: Color): Modifier = composed {
+    val transition = rememberInfiniteTransition(label = "glow")
+    val breath by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
+        label = "breath",
+    )
+    val sweep by transition.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 2.6f,
+        animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing)),
+        label = "sweep",
+    )
+    drawWithContent {
+        for (layer in 1..3) {
+            val spread = layer * 3.dp.toPx() * (0.6f + breath * 0.4f)
+            val corner = 14.dp.toPx() + spread
+            drawRoundRect(
+                color = color.copy(alpha = 0.10f / layer),
+                topLeft = Offset(-spread, -spread),
+                size = Size(size.width + spread * 2, size.height + spread * 2),
+                cornerRadius = CornerRadius(corner, corner),
+            )
+        }
+        drawContent()
+        clipRect {
+            val x = sweep * size.width
+            drawLine(
+                color = Color.White.copy(alpha = 0.28f),
+                start = Offset(x + size.height * 0.5f, 0f),
+                end = Offset(x - size.height * 0.5f, size.height),
+                strokeWidth = 22.dp.toPx(),
+            )
+        }
+    }
 }

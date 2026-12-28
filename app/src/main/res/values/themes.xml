@@ -1,9 +1,9 @@
 <resources>
-    <style name="Theme.Regain" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Regain" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@color/regain_bg</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
     <style name="Theme.Regain.Overlay" parent="Theme.Regain">

@@ -2,7 +2,6 @@ package com.regain.clone.ui.screens.focus
 
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -117,7 +116,7 @@ fun FocusHomeOverlay(
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = p.textSecondary)
                 }
-                StatusPill("FOCUS HOME · SCORE ${metrics.focusScore}", p.primary)
+                StatusPill("Focus Home · Score ${metrics.focusScore}", p.textMuted)
                 IconButton(onClick = { showPicker = true }) {
                     Icon(Icons.Rounded.Edit, "Choose Apps", tint = p.textSecondary)
                 }
@@ -128,7 +127,8 @@ fun FocusHomeOverlay(
                 Text(
                     clockText,
                     style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 72.sp,
+                        fontSize = 80.sp,
+                        lineHeight = 88.sp,
                         fontFeatureSettings = "tnum",
                     ),
                     color = p.textPrimary,
@@ -145,7 +145,7 @@ fun FocusHomeOverlay(
 
             // Calm Essential App List
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Text("ESSENTIALS ONLY", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
+                Text("Essentials only", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
                 if (essentials.isEmpty()) {
                     Text(
                         "Tap the pencil icon above to pin up to 8 calm essential apps (Phone, Notes, Maps…).",
@@ -157,9 +157,7 @@ fun FocusHomeOverlay(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(p.surface)
-                                .border(1.dp, p.surfaceBorder.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     val launch = context.packageManager.getLaunchIntentForPackage(app.packageName)
                                     if (launch != null) {
@@ -167,7 +165,7 @@ fun FocusHomeOverlay(
                                         runCatching { context.startActivity(launch) }
                                     }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AppIconBadge(app.appName, vm.getAppIcon(app.packageName), size = 34.dp)
@@ -183,17 +181,17 @@ fun FocusHomeOverlay(
                 Button(
                     onClick = { vm.startTimer() },
                     modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
                 ) {
                     Icon(Icons.Rounded.PlayArrow, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Begin Deep Focus", fontWeight = FontWeight.Bold)
+                    Text("Begin Deep Focus", fontWeight = FontWeight.Medium)
                 }
             } else {
                 GlassCard(contentPadding = 14.dp, onClick = onDismiss) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        Text("Return to Live Timer", color = p.primary, fontWeight = FontWeight.Bold)
+                        Text("Return to Live Timer", color = p.primary, fontWeight = FontWeight.Medium)
                     }
                 }
             }

@@ -351,7 +351,7 @@ fun ScheduleEditorDialog(
                                 .clickable { days = if (picked) days - iso else days + iso }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
-                            Text(lbl, color = if (picked) p.onPrimary else p.textMuted, fontWeight = FontWeight.Bold)
+                            Text(lbl, color = if (picked) p.onPrimary else p.textMuted, fontWeight = FontWeight.Medium)
                         }
                     }
                 }

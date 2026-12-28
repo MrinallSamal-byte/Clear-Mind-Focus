@@ -21,7 +21,7 @@ data class AppSettings(
     val claimedChallengeIds: Set<String> = emptySet(),
 
     // Theme & appearance
-    val activeTheme: RegainThemeId = RegainThemeId.AURORA,
+    val activeTheme: RegainThemeId = RegainThemeId.DAYLIGHT,
     val grayscaleOverlayEnabled: Boolean = false,
     val grayscaleStrength: Float = 0.72f,
     val keepScreenOn: Boolean = true,

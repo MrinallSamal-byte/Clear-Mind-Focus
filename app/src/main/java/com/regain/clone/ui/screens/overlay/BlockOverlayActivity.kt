@@ -1,6 +1,24 @@
 package com.regain.clone.ui.screens.overlay
 
 import android.Manifest
+import com.regain.clone.ui.components.riseIn
+import com.regain.clone.ui.components.AppIconBadge
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.composed
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,6 +32,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.regain.clone.ui.theme.paletteFor
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,12 +128,21 @@ class BlockOverlayActivity : ComponentActivity() {
         setContent {
             val settings = runCatching { RegainApp.instance.settingsStore.current }
                 .getOrNull()
-            val themeId = settings?.activeTheme ?: RegainThemeId.AURORA
+            val themeId = settings?.activeTheme ?: RegainThemeId.DAYLIGHT
             val cognitiveMode = settings?.cognitiveChallengeMode ?: CognitiveChallengeMode.OFF
             val stepEnabled = settings?.stepUnlockEnabled == true
             val stepTarget = (settings?.stepUnlockTarget ?: 40).coerceIn(10, 200)
             val data = overlayState ?: parseIntent(intent)
             val scope = rememberCoroutineScope()
+
+            // Dark status bar icons on the light themes, whatever the system's own dark mode says.
+            SideEffect {
+                val isLight = paletteFor(themeId).isLight
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = isLight
+                    isAppearanceLightNavigationBars = isLight
+                }
+            }
 
             RegainTheme(themeId = themeId) {
                 val p = RegainColors.palette
@@ -177,9 +207,21 @@ class BlockOverlayActivity : ComponentActivity() {
                     data.reason != BlockReason.REELS_SHORTS &&
                     data.reason != BlockReason.SESSION_COOLDOWN
 
+                val entrance = remember(data.nonce) { Animatable(0f) }
+                LaunchedEffect(data.nonce) {
+                    entrance.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow))
+                }
+                val appIcon = remember(data.pkg) {
+                    runCatching { packageManager.getApplicationIcon(data.pkg) }.getOrNull()
+                }
+
                 RegainScreenBackdrop {
                     Column(
                         modifier = Modifier
+                            .graphicsLayer {
+                                alpha = entrance.value.coerceIn(0f, 1f)
+                                translationY = (1f - entrance.value) * size.height * 0.35f
+                            }
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 24.dp, vertical = 48.dp),
@@ -187,7 +229,7 @@ class BlockOverlayActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.Center,
                     ) {
                         StatusPill(
-                            text = if (data.isStrict) "STRICT LOCK ACTIVE" else data.reason.title.uppercase(),
+                            text = if (data.isStrict) "Strict lock active" else data.reason.title,
                             color = if (data.isStrict) p.proGold else p.danger,
                         )
                         Spacer(Modifier.height(16.dp))
@@ -195,11 +237,50 @@ class BlockOverlayActivity : ComponentActivity() {
                         if (data.reason == BlockReason.MINDFUL_PAUSE) {
                             BreathingCircle(secondsLeft = secondsLeft)
                         } else {
-                            RegaMascot(
-                                mood = if (data.isStrict) RegaMood.SHIELD else RegaMood.WARNING,
-                                size = 112.dp,
-                            )
+                            Box(Modifier.riseIn(1).strikeRings(data.nonce, if (data.isStrict) p.proGold else p.danger)) {
+                                AppIconBadge(data.targetLabel, appIcon, size = 88.dp)
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .offset(x = 8.dp, y = 8.dp)
+                                        .stampIn(data.nonce)
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(p.background)
+                                        .padding(3.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Block,
+                                        contentDescription = "Blocked",
+                                        tint = if (data.isStrict) p.proGold else p.warning,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
                         }
+
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            text = data.targetLabel,
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = p.textPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.riseIn(2),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = data.detail.ifBlank { data.reason.title },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = p.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.riseIn(3),
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        RegaMascot(
+                            mood = if (data.isStrict) RegaMood.SHIELD else RegaMood.WARNING,
+                            size = 72.dp,
+                            modifier = Modifier.riseIn(4),
+                        )
 
                         Spacer(Modifier.height(14.dp))
                         Text(
@@ -240,20 +321,6 @@ class BlockOverlayActivity : ComponentActivity() {
                         }
 
                         Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = data.targetLabel,
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = p.textPrimary,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = data.detail.ifBlank { data.reason.title },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = p.textSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(16.dp))
 
                         GlassCard {
                             Text(
@@ -269,10 +336,10 @@ class BlockOverlayActivity : ComponentActivity() {
                         // Optional Cognitive Challenge gate
                         if (allowTempBreak && cognitivePrompt != null) {
                             Spacer(Modifier.height(12.dp))
-                            GlassCard(borderColor = p.secondary.copy(alpha = 0.5f)) {
-                                Text("COGNITIVE FRICTION GATE", style = MaterialTheme.typography.labelSmall, color = p.secondary, fontWeight = FontWeight.Bold)
+                            GlassCard {
+                                Text("COGNITIVE FRICTION GATE", style = MaterialTheme.typography.labelSmall, color = p.secondary, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(4.dp))
-                                Text(cognitivePrompt.promptText, style = MaterialTheme.typography.titleMedium, color = p.textPrimary, fontWeight = FontWeight.Bold)
+                                Text(cognitivePrompt.promptText, style = MaterialTheme.typography.titleMedium, color = p.textPrimary, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(6.dp))
                                 OutlinedTextField(
                                     value = cognitiveInput,
@@ -287,10 +354,10 @@ class BlockOverlayActivity : ComponentActivity() {
                         // Optional Step-Walk gate (with honest fallback delay if permission/sensor unavailable)
                         if (allowTempBreak && stepEnabled && stepSensorAvailable && hasStepPerm) {
                             Spacer(Modifier.height(12.dp))
-                            GlassCard(borderColor = p.primary.copy(alpha = 0.5f)) {
+                            GlassCard {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("Walk to Unlock", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                                    Text("$stepsTaken / $stepTarget steps", style = MaterialTheme.typography.labelLarge, color = p.primary, fontWeight = FontWeight.Bold)
+                                    Text("$stepsTaken / $stepTarget steps", style = MaterialTheme.typography.labelLarge, color = p.primary, fontWeight = FontWeight.Medium)
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 LinearProgressIndicator(
@@ -302,7 +369,7 @@ class BlockOverlayActivity : ComponentActivity() {
                             }
                         } else if (allowTempBreak && stepFallbackActive) {
                             Spacer(Modifier.height(12.dp))
-                            GlassCard(borderColor = p.warning.copy(alpha = 0.5f)) {
+                            GlassCard {
                                 Text(
                                     "Step sensor or Physical Activity permission unavailable — applying ${fallbackSecondsLeft}s calm delay instead.",
                                     style = MaterialTheme.typography.labelMedium,
@@ -314,6 +381,7 @@ class BlockOverlayActivity : ComponentActivity() {
                         Spacer(Modifier.height(22.dp))
                         RegainPrimaryButton(
                             text = "Back to Focus",
+                            glow = true,
                             onClick = { persistAndGoHome(selectedIntent.ifBlank { "Walked Away" }) },
                             height = 54.dp,
                         )
@@ -409,5 +477,40 @@ class BlockOverlayActivity : ComponentActivity() {
         const val EXTRA_DETAIL = "extra_detail"
         const val EXTRA_STRICT = "extra_strict"
         const val EXTRA_PAUSE_SECONDS = "extra_pause_seconds"
+    }
+}
+
+private const val STAMP_MS = 420L
+
+/** Drops in from above the page and lands with a bounce. */
+private fun Modifier.stampIn(key: Any): Modifier = composed {
+    val landed = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) {
+        delay(STAMP_MS)
+        landed.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+    }
+    graphicsLayer {
+        val t = landed.value
+        val s = 2.6f - 1.6f * t
+        scaleX = s
+        scaleY = s
+        alpha = (t * 3f).coerceIn(0f, 1f)
+        rotationZ = -38f * (1f - t)
+    }
+}
+
+/** Two rings spread from the app icon as the block lands on it. */
+private fun Modifier.strikeRings(key: Any, color: Color): Modifier = composed {
+    val spread = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) {
+        delay(STAMP_MS + 110L)
+        spread.animateTo(1f, tween(1100, easing = LinearOutSlowInEasing))
+    }
+    drawBehind {
+        val t = spread.value
+        if (t > 0f && t < 1f) for (k in 0..1) {
+            val own = (t * 1.25f - k * 0.25f).coerceIn(0f, 1f)
+            drawCircle(color, size.minDimension * (0.46f + 0.62f * own), alpha = 0.55f * (1f - own), style = Stroke((3f - 2f * own).dp.toPx()))
+        }
     }
 }

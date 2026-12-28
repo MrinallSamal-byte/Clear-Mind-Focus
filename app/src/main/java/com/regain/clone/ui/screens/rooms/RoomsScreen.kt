@@ -117,7 +117,7 @@ fun RoomsScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 100.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
             start = 16.dp,
             end = 16.dp,
         ),
@@ -159,7 +159,7 @@ fun RoomsScreen(
                         ) {
                             Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Create Room", fontWeight = FontWeight.Bold)
+                            Text("Create Room", fontWeight = FontWeight.Medium)
                         }
                         OutlinedButton(
                             onClick = { showJoinByCode = true },
@@ -175,7 +175,7 @@ fun RoomsScreen(
 
                 items(rooms, key = { it.id }) { room ->
                     GlassCard(
-                        borderColor = if (room.isJoined) p.primary.copy(alpha = 0.55f) else p.surfaceBorder,
+                        borderColor = if (room.isJoined) p.primary.copy(alpha = 0.55f) else null,
                         onClick = { activeRoom = room },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,7 +207,7 @@ fun RoomsScreen(
 
             RoomsTab.LEADERBOARD -> {
                 item {
-                    GlassCard(borderColor = Color(metrics.leagueTier.colorHex).copy(alpha = 0.6f)) {
+                    GlassCard {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                             Column {
                                 Text("${metrics.leagueTier.label} League", style = MaterialTheme.typography.headlineMedium, color = Color(metrics.leagueTier.colorHex))
@@ -255,7 +255,7 @@ fun RoomsScreen(
                     val rank = idx + 1
                     GlassCard(
                         contentPadding = 12.dp,
-                        borderColor = if (row.isMe) p.primary else p.surfaceBorder,
+                        borderColor = if (row.isMe) p.primary else null,
                         backgroundColor = if (row.isMe) p.primaryDim.copy(alpha = 0.45f) else p.surface,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +275,7 @@ fun RoomsScreen(
                                 TimeFormatters.formatDurationShort(row.minutes),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = p.primary,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
                     }
@@ -330,7 +330,7 @@ fun RoomsScreen(
                     val progressVal = StatsCalculator.calculateChallengeProgress(ch, sessions, blockEvents, metrics.currentStreak, weekStart)
                     val pct = (progressVal.toFloat() / ch.targetValue.coerceAtLeast(1)).coerceIn(0f, 1f)
                     val isClaimed = ch.id in settings.claimedChallengeIds
-                    GlassCard(borderColor = if (ch.isJoined) p.primary.copy(alpha = 0.5f) else p.surfaceBorder) {
+                    GlassCard(borderColor = if (ch.isJoined) p.primary.copy(alpha = 0.5f) else null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(ch.emoji, fontSize = 30.sp)
                             Spacer(Modifier.width(12.dp))
@@ -342,7 +342,7 @@ fun RoomsScreen(
                             when {
                                 isClaimed -> StatusPill("Claimed", p.proGold)
                                 pct >= 1f && ch.isJoined -> TextButton(onClick = { vm.claimChallengeReward(ch) }) {
-                                    Text("Claim XP", color = p.proGold, fontWeight = FontWeight.Bold)
+                                    Text("Claim XP", color = p.proGold, fontWeight = FontWeight.Medium)
                                 }
                                 else -> TextButton(onClick = { vm.toggleChallenge(ch) }) {
                                     Text(if (ch.isJoined) "Joined" else "Join", color = if (ch.isJoined) p.primary else p.secondary)
@@ -486,7 +486,7 @@ private fun LiveRoomDetailDialog(
                 ) {
                     Icon(Icons.Rounded.PlayArrow, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Start ${room.targetMinutes}m Focus in Room", fontWeight = FontWeight.Bold)
+                    Text("Start ${room.targetMinutes}m Focus in Room", fontWeight = FontWeight.Medium)
                 }
 
                 // Quick reaction chips
@@ -569,7 +569,7 @@ private fun CreateRoomDialog(
                 OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Category (e.g. Exams, Coding)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Target Duration", color = p.textSecondary)
-                    Text("${mins}m", color = p.primary, fontWeight = FontWeight.Bold)
+                    Text("${mins}m", color = p.primary, fontWeight = FontWeight.Medium)
                 }
                 RegainSlider(value = mins.toFloat(), onValueChange = { mins = (it.toInt() / 5) * 5 }, valueRange = 15f..120f)
                 ToggleLine("Strict Mode Room", strict) { strict = it }

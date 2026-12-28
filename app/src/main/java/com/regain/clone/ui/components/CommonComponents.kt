@@ -45,9 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,7 +55,7 @@ import androidx.core.graphics.createBitmap
 import com.regain.clone.ui.theme.RegainColors
 
 /**
- * Elevated layered card with subtle top specular sheen (replaces flat bordered box look).
+ * Flat card: separation comes from surface tone and spacing, not borders or shadows.
  */
 @Composable
 fun GlassCard(
@@ -67,32 +67,27 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val p = RegainColors.palette
-    val shape = RoundedCornerShape(22.dp)
-    val baseBg = backgroundColor ?: p.surface
-    val topSheen = if (p.isLight) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.045f)
+    val shape = RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = shape,
-        color = baseBg,
-        border = BorderStroke(
-            width = 1.dp,
-            color = borderColor ?: p.surfaceBorder.copy(alpha = 0.62f),
-        ),
+        color = backgroundColor ?: p.surface,
+        // Borders only carry state (callers pass borderColor) or separate cards on light paper.
+        border = when {
+            borderColor != null -> BorderStroke(1.dp, borderColor.copy(alpha = borderColor.alpha * 0.6f))
+            p.isLight -> BorderStroke(1.dp, p.surfaceBorder)
+            else -> null
+        },
     ) {
-        Column(
-            modifier = Modifier
-                .background(Brush.verticalGradient(listOf(topSheen, Color.Transparent)))
-                .padding(contentPadding),
-            content = content,
-        )
+        Column(modifier = Modifier.padding(contentPadding), content = content)
     }
 }
 
 /**
- * Studio atmospheric backdrop with multi-orb aurora glow + subtle starfield grain dots.
+ * Plain, quiet screen background.
  */
 @Composable
 fun RegainScreenBackdrop(
@@ -103,51 +98,8 @@ fun RegainScreenBackdrop(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(p.background, p.backgroundAlt, p.background),
-                ),
-            ),
+            .background(p.background),
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            // Primary top-left aurora orb
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(p.glowTop, p.glowTop.copy(alpha = 0.06f), Color.Transparent),
-                    center = Offset(size.width * 0.14f, size.height * 0.05f),
-                    radius = size.width * 0.92f,
-                ),
-                radius = size.width * 0.92f,
-                center = Offset(size.width * 0.14f, size.height * 0.05f),
-            )
-            // Secondary subtle right-center glow
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(p.glowBottom, Color.Transparent),
-                    center = Offset(size.width * 0.95f, size.height * 0.56f),
-                    radius = size.width * 0.72f,
-                ),
-                radius = size.width * 0.72f,
-                center = Offset(size.width * 0.95f, size.height * 0.56f),
-            )
-            // Subtle architectural micro-dot texture in dark themes
-            if (!p.isLight) {
-                val cols = 9
-                val rows = 16
-                val dx = size.width / cols
-                val dy = size.height / rows
-                for (r in 0..rows) {
-                    for (c in 0..cols) {
-                        val alpha = if ((r + c) % 3 == 0) 0.032f else 0.015f
-                        drawCircle(
-                            color = Color.White.copy(alpha = alpha),
-                            radius = 1.dp.toPx(),
-                            center = Offset(c * dx + dx * 0.5f, r * dy + dy * 0.5f),
-                        )
-                    }
-                }
-            }
-        }
         content()
     }
 }
@@ -163,14 +115,7 @@ fun ProBadge(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(
-                if (unlocked) {
-                    Brush.horizontalGradient(listOf(p.proGold.copy(alpha = 0.22f), Color(0xFFFF9800).copy(alpha = 0.14f)))
-                } else {
-                    Brush.horizontalGradient(listOf(p.surfaceElevated, p.surfaceElevated))
-                },
-            )
-            .border(1.dp, fg.copy(alpha = if (unlocked) 0.4f else 0.2f), RoundedCornerShape(50))
+            .border(1.dp, p.surfaceBorder, RoundedCornerShape(50))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -182,7 +127,7 @@ fun ProBadge(
             modifier = Modifier.size(12.dp),
         )
         Spacer(Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = fg, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = fg)
     }
 }
 
@@ -199,7 +144,7 @@ fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = p.textPrimary, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = p.textPrimary, fontWeight = FontWeight.Medium)
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = p.textMuted)
             }
@@ -218,10 +163,8 @@ fun StatusPill(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(50))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(color))
@@ -258,7 +201,7 @@ fun PermissionRow(
         }
         Spacer(Modifier.width(8.dp))
         if (granted) {
-            Text("Active", style = MaterialTheme.typography.labelLarge, color = p.primary, fontWeight = FontWeight.Bold)
+            Text("Active", style = MaterialTheme.typography.labelLarge, color = p.primary, fontWeight = FontWeight.Medium)
         } else {
             Row(
                 modifier = Modifier
@@ -267,7 +210,7 @@ fun PermissionRow(
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Enable", style = MaterialTheme.typography.labelMedium, color = p.warning, fontWeight = FontWeight.Bold)
+                Text("Enable", style = MaterialTheme.typography.labelMedium, color = p.warning, fontWeight = FontWeight.Medium)
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.warning, modifier = Modifier.size(15.dp))
             }
         }
@@ -298,23 +241,20 @@ fun AppIconBadge(
             contentDescription = appName,
             modifier = Modifier
                 .size(size)
-                .clip(RoundedCornerShape(12.dp))
-                .border(0.6.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(10.dp)),
         )
     } else {
         Box(
             modifier = Modifier
                 .size(size)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(listOf(p.primaryDim, p.surfaceElevated)))
-                .border(0.8.dp, p.primary.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(10.dp))
+                .background(p.surfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 appName.take(1).uppercase(),
                 style = MaterialTheme.typography.titleMedium,
-                color = p.primary,
-                fontWeight = FontWeight.Bold,
+                color = p.textSecondary,
             )
         }
     }
@@ -339,13 +279,13 @@ fun BreathingCircle(
     Box(modifier = modifier.size(210.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val r = size.minDimension * 0.48f
+            drawCircle(color = p.primary.copy(alpha = 0.07f), radius = r * scale)
+            drawCircle(color = p.primary.copy(alpha = 0.10f), radius = r * scale * 0.72f)
             drawCircle(
-                brush = Brush.radialGradient(listOf(p.primary.copy(alpha = 0.24f), Color.Transparent)),
-                radius = r * scale * 1.05f,
+                color = p.primary.copy(alpha = 0.45f),
+                radius = r * scale,
+                style = Stroke(width = 1.dp.toPx()),
             )
-            drawCircle(color = p.primary.copy(alpha = 0.16f), radius = r * scale * 0.85f)
-            drawCircle(color = p.secondary.copy(alpha = 0.30f), radius = r * scale * 0.58f)
-            drawCircle(color = p.primary.copy(alpha = 0.25f), radius = r * 0.36f)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -354,7 +294,7 @@ fun BreathingCircle(
                 color = p.textPrimary,
             )
             Spacer(Modifier.height(4.dp))
-            Text("${secondsLeft}s", style = MaterialTheme.typography.headlineLarge, color = p.primary, fontWeight = FontWeight.Bold)
+            Text("${secondsLeft}s", style = MaterialTheme.typography.headlineLarge, color = p.primary, fontWeight = FontWeight.Medium)
         }
     }
 }

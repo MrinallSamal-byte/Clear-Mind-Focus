@@ -227,7 +227,7 @@ fun BlocksScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 100.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
             start = 16.dp,
             end = 16.dp,
         ),
@@ -280,7 +280,7 @@ fun BlocksScreen(
                             sec.label,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (selected) p.onPrimary else p.textSecondary,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
@@ -291,7 +291,6 @@ fun BlocksScreen(
         if (!perms.usageStatsGranted || !perms.overlayGranted) {
             item {
                 GlassCard(
-                    borderColor = p.warning.copy(alpha = 0.6f),
                     backgroundColor = p.warning.copy(alpha = 0.08f),
                     onClick = {
                         if (!perms.usageStatsGranted) PermissionHelper.openUsageAccessSettings(context)
@@ -312,7 +311,7 @@ fun BlocksScreen(
                                 color = p.textMuted,
                             )
                         }
-                        Text("Fix", color = p.warning, fontWeight = FontWeight.Bold)
+                        Text("Fix", color = p.warning, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -409,7 +408,7 @@ fun BlocksScreen(
                         contentPadding = 12.dp,
                         borderColor = if (rule.isBlockedAlways) p.danger.copy(alpha = 0.6f)
                         else if (hasLimit) p.primary.copy(alpha = 0.45f)
-                        else p.surfaceBorder,
+                        else null,
                         onClick = { editingApp = app to rule },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -493,7 +492,7 @@ fun BlocksScreen(
                                         mode.label.substringBefore(" "),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (selected) p.primary else p.textMuted,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Medium,
                                         maxLines = 1,
                                     )
                                 }
@@ -605,7 +604,7 @@ fun BlocksScreen(
             BlocksSection.SCHEDULES -> {
                 // Bedtime Quick Card
                 item {
-                    GlassCard(borderColor = p.secondary.copy(alpha = 0.5f)) {
+                    GlassCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Bedtime, null, tint = p.secondary, modifier = Modifier.size(28.dp))
                             Spacer(Modifier.width(12.dp))
@@ -712,7 +711,7 @@ fun BlocksScreen(
 
             BlocksSection.WEB -> {
                 item {
-                    GlassCard(borderColor = if (serviceHealth.dnsVpnRunning) p.primary.copy(alpha = 0.6f) else p.surfaceBorder) {
+                    GlassCard(borderColor = if (serviceHealth.dnsVpnRunning) p.primary.copy(alpha = 0.6f) else null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Language, null, tint = p.primary, modifier = Modifier.size(28.dp))
                             Spacer(Modifier.width(10.dp))
@@ -804,7 +803,7 @@ fun BlocksScreen(
             BlocksSection.STRICT -> {
                 item {
                     val lockedNow = settings.isStrictLockedNow(System.currentTimeMillis())
-                    GlassCard(borderColor = p.proGold.copy(alpha = 0.65f)) {
+                    GlassCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Lock, null, tint = p.proGold, modifier = Modifier.size(30.dp))
                             Spacer(Modifier.width(12.dp))
@@ -830,7 +829,7 @@ fun BlocksScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = p.proGold.copy(alpha = 0.18f), contentColor = p.proGold),
                                 ) {
-                                    Text("${hrs}h", fontWeight = FontWeight.Bold)
+                                    Text("${hrs}h", fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -983,7 +982,7 @@ fun BlocksScreen(
                     val nowDate = java.time.LocalDate.now()
                     val monthKey = nowDate.year * 100 + nowDate.monthValue
                     val emergencyLeft = if (settings.physicalKeyResetMonthKey != monthKey) 2 else settings.physicalKeyEmergencyLeft
-                    GlassCard(borderColor = if (settings.physicalKeyEnabled) p.proGold.copy(alpha = 0.6f) else p.surfaceBorder) {
+                    GlassCard(borderColor = if (settings.physicalKeyEnabled) p.proGold.copy(alpha = 0.6f) else null) {
                         Text("DIY Physical NFC / QR / Barcode Key", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                         Text(
                             if (settings.physicalKeyEnabled) "Paired: ${settings.physicalKeyLabel} · $emergencyLeft emergency bypasses left this month"
@@ -1054,7 +1053,7 @@ fun BlocksScreen(
                                         .padding(vertical = 7.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(if (mins == 0) "Off" else "${mins}m", color = if (picked) p.secondary else p.textMuted, fontWeight = FontWeight.Bold)
+                                    Text(if (mins == 0) "Off" else "${mins}m", color = if (picked) p.secondary else p.textMuted, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }

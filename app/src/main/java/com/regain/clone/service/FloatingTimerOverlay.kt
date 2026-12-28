@@ -32,7 +32,7 @@ object FloatingTimerOverlay {
     private var grayscaleRef: WeakReference<View>? = null
 
     @SuppressLint("ClickableViewAccessibility")
-    fun showOrUpdateBubble(context: Context, timeText: String, label: String, accentHex: Int = 0xFF22E58B.toInt()) {
+    fun showOrUpdateBubble(context: Context, timeText: String, label: String, accentHex: Int = 0xFF4FD69C.toInt()) {
         val appCtx = context.applicationContext
         if (!Settings.canDrawOverlays(appCtx)) return
         mainHandler.post {
@@ -51,8 +51,8 @@ object FloatingTimerOverlay {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 56f
-                    setColor("#E60E1520".toColorInt())
-                    setStroke(3, accentHex)
+                    setColor("#F217181B".toColorInt())
+                    setStroke(2, "#FF27292E".toColorInt())
                 }
             }
             val tvTime = TextView(appCtx).apply {
@@ -63,7 +63,7 @@ object FloatingTimerOverlay {
             }
             val tvSub = TextView(appCtx).apply {
                 text = label
-                setTextColor("#C7D4E5".toColorInt())
+                setTextColor("#B0B4BB".toColorInt())
                 textSize = 11f
                 maxLines = 1
             }

@@ -259,7 +259,7 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         settingsStore.update { curr ->
-            val nextTheme = if (!unlocked && curr.activeTheme.isPro) RegainThemeId.AURORA else curr.activeTheme
+            val nextTheme = if (!unlocked && curr.activeTheme.isPro) RegainThemeId.DAYLIGHT else curr.activeTheme
             val nextSounds = if (!unlocked) {
                 curr.soundVolumes.filterKeys { key ->
                     SoundTrackId.entries.firstOrNull { it.name == key }?.isPro == false

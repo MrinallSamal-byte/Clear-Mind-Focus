@@ -150,10 +150,10 @@ object WidgetUpdater {
             val row = idx % rows
             if (col >= cols) return@forEachIndexed
             paint.color = when {
-                mins <= 0 -> 0xFF1A2330.toInt()
-                mins < 25 -> 0xFF16573D.toInt()
-                mins < 60 -> 0xFF1CA169.toInt()
-                else -> 0xFF22E58B.toInt()
+                mins <= 0 -> 0xFF212327.toInt()
+                mins < 25 -> 0xFF21533C.toInt()
+                mins < 60 -> 0xFF37946C.toInt()
+                else -> 0xFF4FD69C.toInt()
             }
             val left = (col * (cell + gap)).toFloat()
             val top = (row * (cell + gap)).toFloat()

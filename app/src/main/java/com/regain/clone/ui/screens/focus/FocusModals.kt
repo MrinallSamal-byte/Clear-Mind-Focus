@@ -23,9 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
@@ -61,15 +58,14 @@ import com.regain.clone.data.db.SubjectEntity
 import com.regain.clone.data.model.AppSettings
 import com.regain.clone.data.model.RegaMood
 import com.regain.clone.data.model.RegainThemeId
+import com.regain.clone.ui.theme.paletteFor
 import com.regain.clone.data.model.SessionCompleteSummary
 import com.regain.clone.data.model.SoundTrackId
 import com.regain.clone.data.model.TimerMode
-import com.regain.clone.data.model.TimerRuntimeState
 import com.regain.clone.ui.components.ConfettiBurst
 import com.regain.clone.ui.components.ProBadge
 import com.regain.clone.ui.components.RegaMascot
 import com.regain.clone.ui.components.RegainPrimaryButton
-import com.regain.clone.ui.components.RegainScreenBackdrop
 import com.regain.clone.ui.components.RegainSlider
 import com.regain.clone.ui.theme.RegainColors
 import com.regain.clone.util.TimeFormatters
@@ -190,12 +186,12 @@ fun ThemePickerDialog(
                                 Text(
                                     id.label,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = if (id == RegainThemeId.PAPER_SEPIA) Color(0xFF1D1B16) else Color.White,
+                                    color = if (paletteFor(id).isLight) Color(0xFF1D1B16) else Color.White,
                                 )
                                 Text(
                                     id.subtitle,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (id == RegainThemeId.PAPER_SEPIA) Color(0xFF5A5244) else Color(0xFFB5C3D4),
+                                    color = if (paletteFor(id).isLight) Color(0xFF5A5244) else Color(0xFFB5C3D4),
                                 )
                             }
                             if (id.isPro) ProBadge(unlocked = settings.isProUnlocked)
@@ -530,7 +526,7 @@ fun SessionCompleteDialog(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
                 ) {
-                    Text("Claim XP & Continue", fontWeight = FontWeight.Bold)
+                    Text("Claim XP & Continue", fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -567,57 +563,6 @@ fun TargetExamDialog(
                             onClick = { onSave(examName, days) },
                             colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
                         ) { Text("Save") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ZenFullscreenOverlay(
-    timer: TimerRuntimeState,
-    mood: RegaMood,
-    isStrictLocked: Boolean,
-    onDismiss: () -> Unit,
-    onTogglePlay: () -> Unit,
-    onOpenSounds: () -> Unit,
-) {
-    val p = RegainColors.palette
-    val secs = if (timer.mode == TimerMode.STOPWATCH) timer.elapsedSeconds else timer.remainingSeconds
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        RegainScreenBackdrop {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    IconButton(onClick = onOpenSounds) { Icon(Icons.Rounded.MusicNote, null, tint = p.textSecondary) }
-                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null, tint = p.textSecondary) }
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    RegaMascot(mood = mood, size = 112.dp)
-                    Spacer(Modifier.height(24.dp))
-                    Text(
-                        TimeFormatters.formatClock(secs),
-                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 78.sp, lineHeight = 84.sp, fontFeatureSettings = "tnum"),
-                        color = p.textPrimary,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(timer.subjectName, style = MaterialTheme.typography.headlineMedium, color = p.primary)
-                }
-                if (isStrictLocked) {
-                    Text("Strict Mode Locked 🔒", style = MaterialTheme.typography.titleMedium, color = p.proGold)
-                } else {
-                    Button(
-                        onClick = onTogglePlay,
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = p.primaryDim, contentColor = p.primary),
-                    ) {
-                        Icon(if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (timer.isRunning) "Pause" else "Start")
                     }
                 }
             }
