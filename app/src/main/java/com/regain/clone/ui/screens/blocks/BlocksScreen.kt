@@ -1,16 +1,28 @@
 package com.regain.clone.ui.screens.blocks
 
 import android.Manifest
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Wifi
+import com.regain.clone.ui.components.ChoiceChip
+import com.regain.clone.ui.components.ExpandableRow
+import com.regain.clone.ui.components.GroupDivider
+import com.regain.clone.ui.components.GroupedSection
+import com.regain.clone.ui.components.IconTile
+import com.regain.clone.ui.components.NavRow
+import com.regain.clone.ui.components.NoticeBar
+import com.regain.clone.ui.components.ScreenHeader
 import android.app.Activity
 import android.net.VpnService
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,32 +34,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,43 +63,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.regain.clone.RegainApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.regain.clone.data.db.AppGroupEntity
 import com.regain.clone.data.db.AppRuleEntity
 import com.regain.clone.data.db.ScheduleEntity
-import com.regain.clone.data.model.AppClassification
 import com.regain.clone.data.model.CognitiveChallengeMode
-import com.regain.clone.data.model.FeedBlockMode
 import com.regain.clone.data.model.InstalledAppInfo
-import com.regain.clone.data.model.ShortFeedPlatform
 import com.regain.clone.data.model.WebsiteCategory
 import com.regain.clone.service.PermissionHelper
 import com.regain.clone.util.QrCodeUtil
 import com.regain.clone.ui.components.AppIconBadge
-import com.regain.clone.ui.components.GlassCard
 import com.regain.clone.ui.components.ProBadge
 import com.regain.clone.ui.components.RegainSegmentedControl
 import com.regain.clone.ui.components.RegainSlider
 import com.regain.clone.ui.components.RegainSwitch
-import com.regain.clone.ui.components.SectionHeader
-import com.regain.clone.ui.components.StatusPill
 import com.regain.clone.ui.theme.RegainColors
 import com.regain.clone.ui.viewmodel.RegainViewModel
 import com.regain.clone.util.TimeFormatters
 
 enum class BlocksSection(val label: String) {
     APPS("Apps"),
-    FEEDS("Reels & YT"),
     SCHEDULES("Schedules"),
     WEB("Websites"),
-    STRICT("Shield"),
+    STRICT("Strict"),
 }
 
 @Composable
@@ -113,7 +106,6 @@ fun BlocksScreen(
     val groups by vm.appGroups.collectAsState()
     val schedules by vm.schedules.collectAsState()
     val sites by vm.blockedSites.collectAsState()
-    val ytRules by vm.youtubeRules.collectAsState()
     val mutedNotifs by vm.blockedNotifications.collectAsState()
     val metrics by vm.metrics.collectAsState()
     val serviceHealth by vm.serviceHealth.collectAsState()
@@ -126,14 +118,11 @@ fun BlocksScreen(
     var editingSchedule by remember { mutableStateOf<ScheduleEntity?>(null) }
     var showNewScheduleDialog by remember { mutableStateOf(false) }
     var showDigestDialog by remember { mutableStateOf(false) }
-    var showImportYtDialog by remember { mutableStateOf(false) }
     var showPhysicalKeyDialog by remember { mutableStateOf(false) }
     var showPartnerPinDialog by remember { mutableStateOf(false) }
     var pendingPinGate by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var scannedNfcTag by remember { mutableStateOf<String?>(null) }
     var newDomain by remember { mutableStateOf("") }
-    var newYtAllow by remember { mutableStateOf("") }
-    var newYtKeyword by remember { mutableStateOf("") }
     val uiScope = rememberCoroutineScope()
 
     fun requirePinThen(title: String, action: () -> Unit) {
@@ -214,11 +203,9 @@ fun BlocksScreen(
                 app.appName.contains(searchQuery, ignoreCase = true) ||
                 app.category.contains(searchQuery, ignoreCase = true)
             val rule = rulesMap[app.packageName]
-            val matchesTag = when (classFilter) {
-                "ALL" -> true
-                "LIMITED" -> rule != null && (rule.dailyLimitMinutes > 0 || rule.isBlockedAlways || rule.dailyOpenLimit > 0 || rule.mindfulPauseEnabled)
-                else -> (rule?.appClassification ?: "NEUTRAL") == classFilter
-            }
+            val matchesTag = classFilter == "ALL" || rule != null &&
+                (rule.isBlockedAlways || rule.blockDuringFocus || rule.dailyLimitMinutes > 0 || rule.dailyOpenLimit > 0 ||
+                    rule.sessionAllowanceMinutes > 0 || rule.mindfulPauseEnabled)
             matchesQuery && matchesTag
         }
     }
@@ -233,166 +220,106 @@ fun BlocksScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text("Blocks & Limits", style = MaterialTheme.typography.headlineLarge, color = p.textPrimary)
-                    Text(
-                        "${metrics.todayBlocksCount} blocked · ${TimeFormatters.formatDurationShort(metrics.estimatedMinutesSavedToday)} saved today",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = p.primary,
-                    )
+        item(key = "header") {
+            ScreenHeader(
+                "Blocks",
+                if (metrics.todayBlocksCount > 0) {
+                    "${metrics.todayBlocksCount} blocked · ${TimeFormatters.formatDurationShort(metrics.estimatedMinutesSavedToday)} saved today"
+                } else {
+                    "Choose what to block, and when"
+                },
+            )
+        }
+
+        item(key = "sections") {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                BlocksSection.entries.forEach { sec ->
+                    ChoiceChip(sec.label, sec == section) { section = sec }
                 }
-                StatusPill(
-                    text = "${perms.coreGrantedCount}/4 Active",
-                    color = if (perms.usageStatsGranted && perms.overlayGranted) p.primary else p.warning,
+            }
+        }
+
+        if (!perms.usageStatsGranted || !perms.overlayGranted) {
+            item(key = "permission") {
+                NoticeBar(
+                    title = "Blocking is not on yet",
+                    message = if (!perms.usageStatsGranted) "Allow usage access so apps can be blocked."
+                    else "Allow display over other apps so the block screen can show.",
+                    accent = p.warning,
+                    actionLabel = "Turn on",
                     onClick = {
-                        when {
-                            !perms.usageStatsGranted -> PermissionHelper.openUsageAccessSettings(context)
-                            !perms.overlayGranted -> PermissionHelper.openOverlaySettings(context)
-                            !perms.notificationListenerGranted -> PermissionHelper.openNotificationListenerSettings(context)
-                            else -> PermissionHelper.requestDeviceAdmin(context)
-                        }
+                        if (!perms.usageStatsGranted) PermissionHelper.openUsageAccessSettings(context)
+                        else PermissionHelper.openOverlaySettings(context)
                     },
                 )
             }
         }
 
-        // Section Chips
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(BlocksSection.entries) { sec ->
-                    val selected = sec == section
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) p.primary else p.surface)
-                            .border(1.dp, if (selected) p.primary else p.surfaceBorder, RoundedCornerShape(50))
-                            .clickable { section = sec }
-                            .padding(horizontal = 13.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            sec.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) p.onPrimary else p.textSecondary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Quick Missing-Permission Alert (Zero Accessibility required!)
-        if (!perms.usageStatsGranted || !perms.overlayGranted) {
-            item {
-                GlassCard(
-                    backgroundColor = p.warning.copy(alpha = 0.08f),
+        // Only shown when something is wrong, in place of a permanent status panel.
+        if (perms.usageStatsGranted && perms.overlayGranted && !serviceHealth.usageMonitorRunning) {
+            item(key = "stopped") {
+                NoticeBar(
+                    title = "Blocking has stopped",
+                    message = "Let the app run without battery limits.",
+                    accent = p.warning,
+                    actionLabel = "Fix",
                     onClick = {
-                        if (!perms.usageStatsGranted) PermissionHelper.openUsageAccessSettings(context)
-                        else PermissionHelper.openOverlaySettings(context)
+                        vm.refreshSystemState()
+                        PermissionHelper.openBatteryOptimizationSettings(context)
                     },
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Shield, null, tint = p.warning)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Enable Standard App Guard", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                            Text(
-                                buildString {
-                                    if (!perms.usageStatsGranted) append("Usage Access powers blocking & daily caps (no Accessibility needed). ")
-                                    if (!perms.overlayGranted) append("Display Over Other Apps lets Regain show the block screen.")
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = p.textMuted,
-                            )
-                        }
-                        Text("Fix", color = p.warning, fontWeight = FontWeight.Medium)
-                    }
-                }
+                )
             }
         }
 
         when (section) {
             BlocksSection.APPS -> {
-                // App Groups
-                item {
-                    SectionHeader(
-                        title = "App Groups",
-                        subtitle = "Shared daily budgets across categories",
-                        trailing = {
-                            TextButton(onClick = { showGroupDialog = true }) {
-                                Icon(Icons.Rounded.Add, null, tint = p.primary, modifier = Modifier.size(16.dp))
-                                Text("New Group", color = p.primary)
-                            }
-                        },
-                    )
-                }
-                items(groups, key = { it.id }) { grp ->
-                    GlassCard(contentPadding = 14.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(grp.emoji, style = MaterialTheme.typography.headlineMedium)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item(key = "groups") {
+                    GroupedSection {
+                        groups.forEach { grp ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(grp.emoji, style = MaterialTheme.typography.headlineMedium)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
                                     Text(grp.name, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                                    ProBadge(unlocked = settings.isProUnlocked, label = "GROUP")
+                                    Text(
+                                        "${grp.packages.size} apps · ${grp.sharedDailyLimitMinutes}m a day together",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = p.textMuted,
+                                    )
                                 }
-                                Text(
-                                    "${grp.packages.size} apps · ${grp.sharedDailyLimitMinutes}m shared daily cap",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = p.textMuted,
-                                )
+                                RegainSwitch(checked = grp.isEnabled, onCheckedChange = { vm.saveAppGroup(grp.copy(isEnabled = it)) })
+                                IconButton(onClick = { vm.deleteAppGroup(grp) }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete group", tint = p.textMuted, modifier = Modifier.size(16.dp))
+                                }
                             }
-                            RegainSwitch(
-                                checked = grp.isEnabled,
-                                onCheckedChange = { vm.saveAppGroup(grp.copy(isEnabled = it)) },
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            IconButton(onClick = { vm.deleteAppGroup(grp) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Delete, null, tint = p.textMuted, modifier = Modifier.size(16.dp))
-                            }
+                            GroupDivider()
                         }
+                        NavRow(Icons.Rounded.Add, "New app group", "One shared daily limit for several apps") { showGroupDialog = true }
                     }
                 }
 
-                // Search bar + Installed apps
-                item {
-                    Spacer(Modifier.height(4.dp))
-                    SectionHeader(
-                        title = "App Limits",
-                        subtitle = if (settings.isProUnlocked) "Unlimited app caps active" else "Free tier: up to 3 app limits",
-                    )
-                    Spacer(Modifier.height(8.dp))
+                item(key = "search") {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = p.textMuted) },
-                        placeholder = { Text("Search installed apps…") },
+                        placeholder = { Text("Search your apps") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                     )
-                    Spacer(Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf("ALL" to "All", "LIMITED" to "Limited", "DISTRACTING" to "Distracting", "PRODUCTIVE" to "Productive", "NEUTRAL" to "Neutral")) { (key, lbl) ->
-                            val picked = classFilter == key
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (picked) p.primaryDim else p.surfaceElevated)
-                                    .border(1.dp, if (picked) p.primary else p.surfaceBorder, RoundedCornerShape(50))
-                                    .clickable { classFilter = key }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (picked) p.primary else p.textMuted)
-                            }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("ALL" to "All apps", "LIMITED" to "Blocked or limited").forEach { (key, lbl) ->
+                            ChoiceChip(lbl, classFilter == key) { classFilter = key }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (settings.isProUnlocked) "Tap an app to block or limit it." else "Tap an app to block or limit it. Free plan: 3 limits.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = p.textMuted,
+                    )
                 }
 
                 items(filteredApps, key = { it.packageName }) { app ->
@@ -403,325 +330,156 @@ fun BlocksScreen(
                         blockDuringFocus = existingGroupId != null,
                         groupId = existingGroupId,
                     )
-                    val hasLimit = rule.dailyLimitMinutes > 0 || rule.isBlockedAlways || rule.dailyOpenLimit > 0
-                    GlassCard(
-                        contentPadding = 12.dp,
-                        borderColor = if (rule.isBlockedAlways) p.danger.copy(alpha = 0.6f)
-                        else if (hasLimit) p.primary.copy(alpha = 0.45f)
-                        else null,
-                        onClick = { editingApp = app to rule },
+                    val limit = when {
+                        rule.isBlockedAlways -> "Always blocked"
+                        rule.dailyLimitMinutes > 0 -> "${rule.dailyLimitMinutes}m a day"
+                        rule.dailyOpenLimit > 0 -> "${rule.dailyOpenLimit} opens a day"
+                        rule.blockDuringFocus -> "In focus"
+                        rule.mindfulPauseEnabled -> "Pause"
+                        else -> ""
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { editingApp = app to rule }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppIconBadge(app.appName, vm.getAppIcon(app.packageName), size = 42.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(app.appName, style = MaterialTheme.typography.titleMedium, color = p.textPrimary, maxLines = 1)
-                                Text(
-                                    buildString {
-                                        append(TimeFormatters.formatDurationShort(app.todayUsageMinutes))
-                                        append(" today")
-                                        if (rule.isBlockedAlways) append(" · Always Blocked")
-                                        else if (rule.dailyLimitMinutes > 0) append(" · Cap ${rule.dailyLimitMinutes}m")
-                                        if (rule.mindfulPauseEnabled) append(" · Pause")
-                                        if (rule.strictLock) append(" · Strict")
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (rule.isBlockedAlways) p.danger else if (hasLimit) p.primary else p.textMuted,
-                                )
-                            }
+                        AppIconBadge(app.appName, vm.getAppIcon(app.packageName), size = 40.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(app.appName, style = MaterialTheme.typography.titleMedium, color = p.textPrimary, maxLines = 1)
                             Text(
-                                if (hasLimit) "Edit" else "Set Cap",
+                                "${TimeFormatters.formatDurationShort(app.todayUsageMinutes)} today",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = p.textMuted,
+                            )
+                        }
+                        if (limit.isNotEmpty()) {
+                            Text(
+                                limit,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (hasLimit) p.primary else p.textSecondary,
+                                color = if (rule.isBlockedAlways) p.danger else p.primary,
                             )
                         }
-                    }
-                }
-            }
-
-            BlocksSection.FEEDS -> {
-                item {
-                    GlassCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.PlayCircle, null, tint = p.primary, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Reels & Shorts Pattern Breaker", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                                Text("Rules saved locally. Note: without Accessibility permission, Android allows full-app blocking (e.g. YouTube/Instagram) via Usage Access rather than reading inside app feeds.", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "Blocked today: ${metrics.todayReelsBlocked} short-form loops",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = p.primary,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Daily Shorts/Reels Cap", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                            Text("${settings.dailyShortFeedCap} / day", style = MaterialTheme.typography.labelLarge, color = p.primary)
-                        }
-                        RegainSlider(
-                            value = settings.dailyShortFeedCap.toFloat(),
-                            onValueChange = { vm.setDailyShortFeedCap(it.toInt()) },
-                            valueRange = 1f..30f,
-                            accentColor = p.primary,
-                        )
-                    }
-                }
-
-                items(ShortFeedPlatform.entries) { platform ->
-                    val currentMode = settings.feedBlockModes[platform.packageName] ?: FeedBlockMode.OFF
-                    GlassCard(contentPadding = 14.dp) {
-                        Text(platform.label, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            FeedBlockMode.entries.forEach { mode ->
-                                val selected = currentMode == mode
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) p.primaryDim else p.surfaceElevated)
-                                        .border(1.dp, if (selected) p.primary else p.surfaceBorder, RoundedCornerShape(10.dp))
-                                        .clickable { vm.setFeedBlockMode(platform.packageName, mode) }
-                                        .padding(vertical = 7.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        mode.label.substringBefore(" "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) p.primary else p.textMuted,
-                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Medium,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // YouTube Study Mode
-                item {
-                    GlassCard {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("YouTube Study Mode", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                                    ProBadge(unlocked = settings.isProUnlocked, label = "ALLOWLIST")
-                                }
-                                Text("Blocks Shorts, distractions & non-study channels during learning.", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
-                            }
-                            RegainSwitch(
-                                checked = settings.youtubeStudyModeEnabled,
-                                onCheckedChange = { vm.toggleYoutubeStudyMode(it) },
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        ToggleLine("Hide Home Feed & Recommendations", settings.youtubeHideHomeFeed) {
-                            vm.updateSettings { s -> s.copy(youtubeHideHomeFeed = it) }
-                        }
-                        ToggleLine("Hide Shorts Shelf", settings.youtubeHideShortsShelf) {
-                            vm.updateSettings { s -> s.copy(youtubeHideShortsShelf = it) }
-                        }
-                        ToggleLine("Hide Comments Section", settings.youtubeHideComments) {
-                            vm.updateSettings { s -> s.copy(youtubeHideComments = it) }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text("Whitelisted Study Channels (Pro)", style = MaterialTheme.typography.titleMedium, color = p.primary)
-                        Spacer(Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = newYtAllow,
-                                onValueChange = { newYtAllow = it },
-                                placeholder = { Text("Add channel e.g. 3Blue1Brown") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                onClick = {
-                                    if (newYtAllow.isNotBlank()) {
-                                        vm.addYoutubeRule(newYtAllow, "CHANNEL_ALLOW")
-                                        newYtAllow = ""
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
-                            ) { Icon(Icons.Rounded.Add, null) }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        ytRules.filter { it.ruleType == "CHANNEL_ALLOW" }.forEach { r ->
-                            RuleChipRow(r.value, r.isEnabled, { vm.toggleYoutubeRule(r) }, { vm.deleteYoutubeRule(r) })
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-                        Text("Blocked Video Keywords", style = MaterialTheme.typography.titleMedium, color = p.warning)
-                        Spacer(Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = newYtKeyword,
-                                onValueChange = { newYtKeyword = it },
-                                placeholder = { Text("Block word e.g. vlog, gaming") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                onClick = {
-                                    if (newYtKeyword.isNotBlank()) {
-                                        vm.addYoutubeRule(newYtKeyword, "KEYWORD_BLOCK")
-                                        newYtKeyword = ""
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = p.warning, contentColor = Color.Black),
-                            ) { Icon(Icons.Rounded.Add, null) }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        ytRules.filter { it.ruleType == "KEYWORD_BLOCK" }.forEach { r ->
-                            RuleChipRow(r.value, r.isEnabled, { vm.toggleYoutubeRule(r) }, { vm.deleteYoutubeRule(r) })
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            TextButton(
-                                onClick = {
-                                    val json = vm.exportYoutubeJson()
-                                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                        type = "application/json"
-                                        putExtra(android.content.Intent.EXTRA_SUBJECT, "Regain YouTube Study Mode Allowlist")
-                                        putExtra(android.content.Intent.EXTRA_TEXT, json)
-                                    }
-                                    runCatching {
-                                        context.startActivity(android.content.Intent.createChooser(send, "Export Study Allowlist JSON"))
-                                    }.onFailure { vm.toast("No share app found.") }
-                                },
-                            ) { Text("Export Allowlist JSON", color = p.secondary) }
-                            TextButton(onClick = { showImportYtDialog = true }) {
-                                Text("Import JSON", color = p.primary)
-                            }
-                        }
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted)
                     }
                 }
             }
 
             BlocksSection.SCHEDULES -> {
-                // Bedtime Quick Card
-                item {
-                    GlassCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Bedtime, null, tint = p.secondary, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Bedtime Wind-Down", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                                Text(
-                                    "${TimeFormatters.formatMinuteOfDay(settings.bedtimeStartMinute)} → ${TimeFormatters.formatMinuteOfDay(settings.bedtimeEndMinute)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = p.secondary,
-                                )
-                            }
-                            RegainSwitch(
-                                checked = settings.bedtimeEnabled,
-                                onCheckedChange = { vm.updateSettings { s -> s.copy(bedtimeEnabled = it) } },
-                                activeColor = p.secondary,
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        ToggleLine("Strict Lock during Bedtime (Pro)", settings.bedtimeStrictMode) { on ->
-                            if (!on || vm.requirePro("Bedtime Strict Mode")) {
-                                vm.updateSettings { s -> s.copy(bedtimeStrictMode = on) }
-                            }
-                        }
-                        ToggleLine("Grayscale Hint at Bedtime", settings.bedtimeGrayscaleHint) {
-                            vm.updateSettings { s -> s.copy(bedtimeGrayscaleHint = it) }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Bedtime Start", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                            Text(TimeFormatters.formatMinuteOfDay(settings.bedtimeStartMinute), style = MaterialTheme.typography.labelLarge, color = p.secondary)
-                        }
-                        RegainSlider(
-                            value = (settings.bedtimeStartMinute / 30).toFloat(),
-                            onValueChange = { vm.updateSettings { s -> s.copy(bedtimeStartMinute = it.toInt() * 30) } },
-                            valueRange = 0f..47f,
-                            accentColor = p.secondary,
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Wake-Up End", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                            Text(TimeFormatters.formatMinuteOfDay(settings.bedtimeEndMinute), style = MaterialTheme.typography.labelLarge, color = p.secondary)
-                        }
-                        RegainSlider(
-                            value = (settings.bedtimeEndMinute / 30).toFloat(),
-                            onValueChange = { vm.updateSettings { s -> s.copy(bedtimeEndMinute = it.toInt() * 30) } },
-                            valueRange = 0f..47f,
-                            accentColor = p.secondary,
-                        )
-                    }
-                }
-
-                item {
-                    SectionHeader(
-                        title = "Smart Schedules",
-                        subtitle = if (settings.isProUnlocked) "Unlimited automated routines" else "Free tier: 1 active schedule",
-                        trailing = {
-                            TextButton(onClick = { showNewScheduleDialog = true }) {
-                                Icon(Icons.Rounded.Add, null, tint = p.primary, modifier = Modifier.size(16.dp))
-                                Text("New", color = p.primary)
-                            }
-                        },
-                    )
-                    GlassCard(contentPadding = 12.dp) {
-                        ToggleLine("Wi-Fi SSID Auto-Schedules", settings.contextAutoScheduleEnabled) { on ->
-                            if (on && !perms.locationGranted) {
-                                locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                            }
-                            vm.updateSettings { s -> s.copy(contextAutoScheduleEnabled = on) }
-                        }
-                        if (serviceHealth.activeWifiSsid.isNotBlank()) {
-                            Text("Connected Wi-Fi: ${serviceHealth.activeWifiSsid}", style = MaterialTheme.typography.labelSmall, color = p.primary)
-                        } else if (settings.contextAutoScheduleEnabled && !perms.locationGranted) {
-                            Text("Grant Fine Location so Android lets Regain read your Wi-Fi SSID.", style = MaterialTheme.typography.labelSmall, color = p.warning)
-                        }
-                    }
-                }
-
-                items(schedules, key = { it.id }) { sch ->
-                    GlassCard(onClick = { editingSchedule = sch }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(sch.emoji, style = MaterialTheme.typography.headlineMedium)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item(key = "schedules") {
+                    GroupedSection(title = if (settings.isProUnlocked) "Your schedules" else "Your schedules · free plan allows 1") {
+                        schedules.forEach { sch ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { editingSchedule = sch }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(sch.emoji, style = MaterialTheme.typography.headlineMedium)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
                                     Text(sch.name, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                                    if (sch.isStrictMode) StatusPill("STRICT", p.proGold)
+                                    Text(
+                                        "${TimeFormatters.formatMinuteOfDay(sch.startMinuteOfDay)} – ${TimeFormatters.formatMinuteOfDay(sch.endMinuteOfDay)} · ${sch.daysOfWeek.size} days" +
+                                            if (sch.isStrictMode) " · No breaks" else "",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = p.textMuted,
+                                    )
+                                    val blocks = listOfNotNull(
+                                        groups.firstOrNull { it.id == sch.groupId }?.name,
+                                        "${sch.packages.size} apps".takeIf { sch.packages.isNotEmpty() },
+                                    ).joinToString(" + ")
+                                    Text(
+                                        if (blocks.isEmpty()) "No apps chosen" else "Blocks $blocks",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (blocks.isEmpty()) p.warning else p.textMuted,
+                                    )
                                 }
-                                Text(
-                                    "${TimeFormatters.formatMinuteOfDay(sch.startMinuteOfDay)} – ${TimeFormatters.formatMinuteOfDay(sch.endMinuteOfDay)} · ${sch.daysOfWeek.size} days/wk",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = p.textMuted,
-                                )
-                                if (sch.locationLabel.isNotBlank()) {
-                                    Text("📍 ${sch.locationLabel} (${sch.locationRadiusMeters}m)", style = MaterialTheme.typography.labelSmall, color = p.secondary)
+                                RegainSwitch(checked = sch.isEnabled, onCheckedChange = { vm.saveSchedule(sch.copy(isEnabled = it)) })
+                            }
+                            GroupDivider()
+                        }
+                        NavRow(Icons.Rounded.Add, "New schedule", "Block apps at set times") { showNewScheduleDialog = true }
+                    }
+                }
+
+                item(key = "bedtime") {
+                    val start = TimeFormatters.formatMinuteOfDay(settings.bedtimeStartMinute)
+                    val end = TimeFormatters.formatMinuteOfDay(settings.bedtimeEndMinute)
+                    GroupedSection {
+                        ExpandableRow(
+                            Icons.Rounded.Bedtime,
+                            "Bedtime",
+                            if (settings.bedtimeEnabled) "On · $start to $end" else "Off",
+                        ) {
+                            ToggleLine("Block my apps at night", settings.bedtimeEnabled) {
+                                vm.updateSettings { s -> s.copy(bedtimeEnabled = it) }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Starts", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+                                Text(start, style = MaterialTheme.typography.labelLarge, color = p.secondary)
+                            }
+                            RegainSlider(
+                                value = (settings.bedtimeStartMinute / 30).toFloat(),
+                                onValueChange = { vm.updateSettings { s -> s.copy(bedtimeStartMinute = it.toInt() * 30) } },
+                                valueRange = 0f..47f,
+                                accentColor = p.secondary,
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Ends", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+                                Text(end, style = MaterialTheme.typography.labelLarge, color = p.secondary)
+                            }
+                            RegainSlider(
+                                value = (settings.bedtimeEndMinute / 30).toFloat(),
+                                onValueChange = { vm.updateSettings { s -> s.copy(bedtimeEndMinute = it.toInt() * 30) } },
+                                valueRange = 0f..47f,
+                                accentColor = p.secondary,
+                            )
+                            ToggleLine("No breaks at bedtime (Pro)", settings.bedtimeStrictMode) { on ->
+                                if (!on || vm.requirePro("Bedtime Strict Mode")) {
+                                    vm.updateSettings { s -> s.copy(bedtimeStrictMode = on) }
                                 }
                             }
-                            RegainSwitch(
-                                checked = sch.isEnabled,
-                                onCheckedChange = { vm.saveSchedule(sch.copy(isEnabled = it)) },
-                            )
+                        }
+                        GroupDivider()
+                        ExpandableRow(
+                            Icons.Rounded.Wifi,
+                            "Switch by Wi-Fi",
+                            if (settings.contextAutoScheduleEnabled) "On" else "Off",
+                        ) {
+                            ToggleLine("Start a schedule on its Wi-Fi", settings.contextAutoScheduleEnabled) { on ->
+                                if (on && !perms.locationGranted) {
+                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                }
+                                vm.updateSettings { s -> s.copy(contextAutoScheduleEnabled = on) }
+                            }
+                            if (serviceHealth.activeWifiSsid.isNotBlank()) {
+                                Text("Connected to ${serviceHealth.activeWifiSsid}", style = MaterialTheme.typography.labelMedium, color = p.primary)
+                            } else if (settings.contextAutoScheduleEnabled && !perms.locationGranted) {
+                                Text("Allow precise location so Android can share the Wi-Fi name.", style = MaterialTheme.typography.labelMedium, color = p.warning)
+                            }
                         }
                     }
                 }
             }
 
             BlocksSection.WEB -> {
-                item {
-                    GlassCard(borderColor = if (serviceHealth.dnsVpnRunning) p.primary.copy(alpha = 0.6f) else null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Language, null, tint = p.primary, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(10.dp))
+                item(key = "web-switch") {
+                    GroupedSection {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconTile(Icons.Rounded.Language, p.primary)
+                            Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Local DNS Shield (VpnService)", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
+                                Text("Block websites", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                                 Text(
                                     if (serviceHealth.dnsVpnRunning) {
-                                        "LIVE · ${serviceHealth.dnsBlockedCount} blocked${if (serviceHealth.lastDnsBlockedDomain.isNotBlank()) " (last: ${serviceHealth.lastDnsBlockedDomain})" else ""}"
+                                        "On · ${serviceHealth.dnsBlockedCount} blocked"
                                     } else {
-                                        "On-device DNS-only filter (zero Accessibility, zero HTTPS inspection). Note: Android permits 1 active VPN app at a time."
+                                        "Off. Uses your phone's VPN, so other VPN apps stop."
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (serviceHealth.dnsVpnRunning) p.primary else p.textMuted,
@@ -740,325 +498,242 @@ fun BlocksScreen(
                                 },
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
-                        ToggleLine("Safe Search Preference", settings.safeSearchEnabled) {
-                            vm.updateSettings { s -> s.copy(safeSearchEnabled = it) }
-                        }
-                    }
-                }
-
-                item {
-                    SectionHeader(title = "Category Shields", subtitle = "Adult filter is always free; extra categories are Pro")
-                }
-
-                items(WebsiteCategory.entries) { category ->
-                    val enabled = category in settings.blockedWebsiteCategories
-                    GlassCard(contentPadding = 12.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(category.label, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                                    if (category.isPro) ProBadge(unlocked = settings.isProUnlocked)
-                                }
+                        GroupDivider()
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            ToggleLine("Safe search", settings.safeSearchEnabled) {
+                                vm.updateSettings { s -> s.copy(safeSearchEnabled = it) }
                             }
-                            RegainSwitch(
-                                checked = enabled,
-                                onCheckedChange = { vm.toggleWebsiteCategory(category) },
-                                activeColor = if (category == WebsiteCategory.ADULT) p.danger else p.primary,
+                            Text(
+                                "Filters Google, Bing and DuckDuckGo results while website blocking is on.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = p.textMuted,
+                                modifier = Modifier.padding(bottom = 10.dp),
                             )
                         }
                     }
                 }
 
-                item {
-                    GlassCard {
-                        Text("Custom Blocked Websites", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = newDomain,
-                                onValueChange = { newDomain = it },
-                                placeholder = { Text("e.g. twitch.tv or reddit.com") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                onClick = {
-                                    if (newDomain.isNotBlank()) {
-                                        vm.addBlockedSite(newDomain)
-                                        newDomain = ""
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
-                            ) { Icon(Icons.Rounded.Add, null) }
+                item(key = "web-categories") {
+                    GroupedSection(title = "What to block") {
+                        WebsiteCategory.entries.forEachIndexed { index, category ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(category.label, style = MaterialTheme.typography.bodyLarge, color = p.textPrimary, modifier = Modifier.weight(1f))
+                                if (category.isPro) ProBadge(unlocked = settings.isProUnlocked)
+                                Spacer(Modifier.width(8.dp))
+                                RegainSwitch(
+                                    checked = category in settings.blockedWebsiteCategories,
+                                    onCheckedChange = { vm.toggleWebsiteCategory(category) },
+                                    activeColor = if (category == WebsiteCategory.ADULT) p.danger else p.primary,
+                                )
+                            }
+                            if (index < WebsiteCategory.entries.lastIndex) GroupDivider(startInset = 14.dp)
                         }
-                        Spacer(Modifier.height(10.dp))
-                        sites.forEach { site ->
-                            RuleChipRow(site.domain, site.isEnabled, { vm.toggleBlockedSite(site) }, { vm.deleteBlockedSite(site) })
+                    }
+                }
+
+                item(key = "web-custom") {
+                    GroupedSection(title = "Your own sites") {
+                        Column(Modifier.padding(14.dp)) {
+                            AddLine(newDomain, { newDomain = it }, "e.g. reddit.com") {
+                                vm.addBlockedSite(newDomain)
+                                newDomain = ""
+                            }
+                            sites.forEach { site ->
+                                RuleChipRow(site.domain, site.isEnabled, { vm.toggleBlockedSite(site) }, { vm.deleteBlockedSite(site) })
+                            }
                         }
                     }
                 }
             }
 
             BlocksSection.STRICT -> {
-                item {
+                item(key = "strict") {
                     val lockedNow = settings.isStrictLockedNow(System.currentTimeMillis())
-                    GlassCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Lock, null, tint = p.proGold, modifier = Modifier.size(30.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Strict Anti-Cheat Center", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                                    ProBadge(unlocked = settings.isProUnlocked)
-                                }
-                                Text(
-                                    if (lockedNow) "Locked until ${TimeFormatters.formatDateTime(settings.strictLockUntilEpochMillis)}"
-                                    else "Prevent bypassing rules, force-stopping, or uninstalling Regain.",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (lockedNow) p.proGold else p.textMuted,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf(1, 4, 12, 24).forEach { hrs ->
-                                Button(
-                                    onClick = { vm.activateStrictLockForHours(hrs) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = p.proGold.copy(alpha = 0.18f), contentColor = p.proGold),
-                                ) {
-                                    Text("${hrs}h", fontWeight = FontWeight.Medium)
-                                }
-                            }
-                        }
-                        if (lockedNow) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "Settings Lock is active. Strict Locks cannot be bypassed early from this screen.",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = p.proGold,
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        ToggleLine("Block Uninstall (Device Admin)", settings.blockUninstallInStrictMode) { on ->
-                            if (!on || vm.requirePro("Uninstall Protection")) {
-                                vm.updateSettings { s -> s.copy(blockUninstallInStrictMode = on) }
-                            }
-                        }
-                        ToggleLine("Block Settings Force-Stop Bypass", settings.blockSettingsBypassInStrictMode) { on ->
-                            if (!on || vm.requirePro("Settings Force-Stop Guard")) {
-                                vm.updateSettings { s -> s.copy(blockSettingsBypassInStrictMode = on) }
-                            }
-                        }
-                        ToggleLine("Home Screen Shield during Strict Focus", settings.homeScreenShieldInStrictMode) { on ->
-                            if (!on || vm.requirePro("Home Screen Shield")) {
-                                vm.updateSettings { s -> s.copy(homeScreenShieldInStrictMode = on) }
-                            }
-                        }
-                        ToggleLine("Block Split-Screen / Floating Bypass", settings.blockSplitScreenInStrictMode) { on ->
-                            if (!on || vm.requirePro("Split-Screen Guard")) {
-                                vm.updateSettings { s -> s.copy(blockSplitScreenInStrictMode = on) }
-                            }
-                        }
-                        ToggleLine("Prevent Editing Locked Limits", settings.preventLimitEditDuringBlock) {
-                            vm.updateSettings { s -> s.copy(preventLimitEditDuringBlock = it) }
-                        }
-                        ToggleLine("Require Emergency Vow Phrase", settings.requireEmergencyVowPhrase) {
-                            vm.updateSettings { s -> s.copy(requireEmergencyVowPhrase = it) }
-                        }
-                    }
-                }
-
-                // Notification Shield & Digest Vault
-                item {
-                    GlassCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.NotificationsOff, null, tint = p.secondary, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Notification Shield", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                                Text(
-                                    "${mutedNotifs.count { !it.isReviewed }} muted notifications saved in Digest Vault",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = p.textMuted,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        ToggleLine("Silence during Focus Sessions", settings.notificationShieldDuringFocus) {
-                            vm.updateSettings { s -> s.copy(notificationShieldDuringFocus = it) }
-                        }
-                        ToggleLine("Silence during Smart Schedules", settings.notificationShieldDuringSchedules) {
-                            vm.updateSettings { s -> s.copy(notificationShieldDuringSchedules = it) }
-                        }
-                        ToggleLine("Block ALL except Calls & Alarms", settings.notificationBlockAllExceptCalls) {
-                            vm.updateSettings { s -> s.copy(notificationBlockAllExceptCalls = it) }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = { showDigestDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = p.surfaceElevated, contentColor = p.textPrimary),
-                        ) {
-                            Text("Open Notification Digest Vault (${mutedNotifs.size})")
-                        }
-                    }
-                }
-
-                // Mindful Pause Preferences
-                item {
-                    GlassCard {
-                        Text("Mindful Pause Breathing Prompt", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Spacer(Modifier.height(4.dp))
-                        ToggleLine("Enable before guarded apps", settings.mindfulPauseEnabled) { on ->
-                            if (!on) requirePinThen("Disable Mindful Pause") { vm.updateSettings { s -> s.copy(mindfulPauseEnabled = false) } }
-                            else vm.updateSettings { s -> s.copy(mindfulPauseEnabled = true) }
-                        }
-                        ToggleLine("Escalating Delays (5s → 10s → 15s → 20s)", settings.escalatingPauseEnabled) {
-                            vm.updateSettings { s -> s.copy(escalatingPauseEnabled = it) }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Base Pause Duration", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                            Text("${settings.mindfulPauseSeconds}s", style = MaterialTheme.typography.labelLarge, color = p.primary)
-                        }
-                        RegainSlider(
-                            value = settings.mindfulPauseSeconds.toFloat(),
-                            onValueChange = { vm.updateSettings { s -> s.copy(mindfulPauseSeconds = it.toInt()) } },
-                            valueRange = 3f..25f,
-                            accentColor = p.primary,
-                        )
-                    }
-                }
-
-                // Cognitive Unlock Friction & Step-Walk Gate
-                item {
-                    GlassCard {
-                        Text("Cognitive Friction Gate", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Text("Require solving math or typing a code before allowing a 3-min break.", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                        Spacer(Modifier.height(8.dp))
-                        RegainSegmentedControl(
-                            options = CognitiveChallengeMode.entries,
-                            selected = settings.cognitiveChallengeMode,
-                            labelOf = { it.label },
-                            onSelect = { next ->
-                                if (next == CognitiveChallengeMode.OFF && settings.cognitiveChallengeMode != CognitiveChallengeMode.OFF) {
-                                    requirePinThen("Disable Cognitive Gate") { vm.setCognitiveChallengeMode(next) }
-                                } else {
-                                    vm.setCognitiveChallengeMode(next)
-                                }
-                            },
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        ToggleLine("Step-Walk Unlock", settings.stepUnlockEnabled) { on ->
-                            if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !perms.activityRecognitionGranted) {
-                                stepPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                            } else if (!on) {
-                                requirePinThen("Disable Step-Walk Unlock") {
-                                    vm.updateSettings { s -> s.copy(stepUnlockEnabled = false) }
-                                }
-                            } else {
-                                vm.updateSettings { s -> s.copy(stepUnlockEnabled = true) }
-                            }
-                        }
-                        if (settings.stepUnlockEnabled) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Steps Required", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                                Text("${settings.stepUnlockTarget} steps", style = MaterialTheme.typography.labelLarge, color = p.primary)
-                            }
-                            RegainSlider(
-                                value = settings.stepUnlockTarget.toFloat(),
-                                onValueChange = { vm.updateSettings { s -> s.copy(stepUnlockTarget = (it.toInt() / 10) * 10) } },
-                                valueRange = 10f..150f,
-                            )
-                        }
-                    }
-                }
-
-                // DIY Physical NFC / Printable QR / Barcode Key
-                item {
                     val nowDate = java.time.LocalDate.now()
                     val monthKey = nowDate.year * 100 + nowDate.monthValue
                     val emergencyLeft = if (settings.physicalKeyResetMonthKey != monthKey) 2 else settings.physicalKeyEmergencyLeft
-                    GlassCard(borderColor = if (settings.physicalKeyEnabled) p.proGold.copy(alpha = 0.6f) else null) {
-                        Text("DIY Physical NFC / QR / Barcode Key", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Text(
-                            if (settings.physicalKeyEnabled) "Paired: ${settings.physicalKeyLabel} · $emergencyLeft emergency bypasses left this month"
-                            else "Replace $59 hardware pucks using any NFC sticker, printed QR code, or household barcode.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (settings.physicalKeyEnabled) p.proGold else p.textMuted,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(
-                                onClick = {
-                                    if (settings.physicalKeyEnabled) {
-                                        requirePinThen("Re-Pair Physical Key") { showPhysicalKeyDialog = true }
+                    val waiting = settings.pendingRuleChanges.size
+                    GroupedSection {
+                        ExpandableRow(
+                            Icons.Rounded.Lock,
+                            "Strict lock",
+                            if (lockedNow) "Locked until ${TimeFormatters.formatDateTime(settings.strictLockUntilEpochMillis)}"
+                            else "Commit for a few hours",
+                            iconTint = p.proGold,
+                            summaryColor = if (lockedNow) p.proGold else null,
+                        ) {
+                            Text(
+                                "While locked: no 3-minute breaks, and you can't remove blocked websites, app groups or no-break schedules.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = p.textMuted,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf(1, 4, 12, 24).forEach { hrs ->
+                                    // A real button: one tap starts the lock.
+                                    Button(
+                                        onClick = { vm.activateStrictLockForHours(hrs) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = p.proGold.copy(alpha = 0.18f), contentColor = p.proGold),
+                                    ) { Text("${hrs}h") }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            RuleSwitch(
+                                "Block the home screen too",
+                                "Only during a Strict focus session.",
+                                settings.homeScreenShieldInStrictMode,
+                            ) { on ->
+                                if (!on || vm.requirePro("Home Screen Shield")) {
+                                    vm.updateSettings { s -> s.copy(homeScreenShieldInStrictMode = on) }
+                                }
+                            }
+                            RuleSwitch(
+                                "Freeze no-break apps",
+                                "Apps marked No breaks can't be edited while locked.",
+                                settings.preventLimitEditDuringBlock,
+                            ) {
+                                vm.updateSettings { s -> s.copy(preventLimitEditDuringBlock = it) }
+                            }
+                            RuleSwitch(
+                                "Type a promise to quit",
+                                "Needed to end a Strict focus session early.",
+                                settings.requireEmergencyVowPhrase,
+                            ) {
+                                vm.updateSettings { s -> s.copy(requireEmergencyVowPhrase = it) }
+                            }
+                            Text(
+                                "To stop the app being uninstalled, turn on Uninstall protection in Profile, Permissions.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = p.textMuted,
+                            )
+                        }
+                        GroupDivider()
+                        ExpandableRow(
+                            Icons.Rounded.HourglassTop,
+                            "Slow me down",
+                            listOfNotNull(
+                                "Pause ${settings.mindfulPauseSeconds}s".takeIf { settings.mindfulPauseEnabled },
+                                settings.cognitiveChallengeMode.takeIf { it != CognitiveChallengeMode.OFF }?.label,
+                                "walk ${settings.stepUnlockTarget} steps".takeIf { settings.stepUnlockEnabled },
+                            ).joinToString(" · ").ifEmpty { "Off" },
+                        ) {
+                            RuleSwitch(
+                                "Pause before opening",
+                                "A countdown for apps where you turned on Pause before it opens.",
+                                settings.mindfulPauseEnabled,
+                                details = {
+                                    ToggleLine("Wait longer each time", settings.escalatingPauseEnabled) {
+                                        vm.updateSettings { s -> s.copy(escalatingPauseEnabled = it) }
+                                    }
+                                    Text("Countdown: ${settings.mindfulPauseSeconds}s", style = MaterialTheme.typography.labelLarge, color = p.primary)
+                                    RegainSlider(
+                                        value = settings.mindfulPauseSeconds.toFloat(),
+                                        onValueChange = { vm.updateSettings { s -> s.copy(mindfulPauseSeconds = it.toInt()) } },
+                                        valueRange = 3f..25f,
+                                        accentColor = p.primary,
+                                    )
+                                },
+                            ) { on ->
+                                if (!on) requirePinThen("Disable Mindful Pause") { vm.updateSettings { s -> s.copy(mindfulPauseEnabled = false) } }
+                                else vm.updateSettings { s -> s.copy(mindfulPauseEnabled = true) }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text("Before a 3-minute break", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                            Text("Solve this first.", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                            Spacer(Modifier.height(6.dp))
+                            RegainSegmentedControl(
+                                options = CognitiveChallengeMode.entries,
+                                selected = settings.cognitiveChallengeMode,
+                                labelOf = { it.label },
+                                onSelect = { next ->
+                                    if (next == CognitiveChallengeMode.OFF && settings.cognitiveChallengeMode != CognitiveChallengeMode.OFF) {
+                                        requirePinThen("Disable Cognitive Gate") { vm.setCognitiveChallengeMode(next) }
                                     } else {
-                                        showPhysicalKeyDialog = true
+                                        vm.setCognitiveChallengeMode(next)
                                     }
                                 },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = p.surfaceElevated, contentColor = p.textPrimary),
-                            ) { Text(if (settings.physicalKeyEnabled) "Re-Pair Key" else "Pair Key") }
-                            if (settings.physicalKeyEnabled) {
-                                Button(
-                                    onClick = { unlockBarcodeLauncher.launch(null) },
-                                    modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(containerColor = p.primaryDim, contentColor = p.primary),
-                                ) { Text("Scan Unlock") }
-                            }
-                        }
-                        if (settings.physicalKeyEnabled) {
-                            Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                TextButton(onClick = { vm.usePhysicalKeyEmergencyBypass() }) { Text("Emergency Bypass", color = p.warning) }
-                                TextButton(onClick = {
-                                    requirePinThen("Unpair Physical Key") {
-                                        vm.clearPhysicalKey(authorized = settings.partnerPinEnabled)
+                            )
+                            RuleSwitch(
+                                "Walk to unlock",
+                                "Take some steps before the break is allowed.",
+                                settings.stepUnlockEnabled,
+                                details = {
+                                    Text("${settings.stepUnlockTarget} steps", style = MaterialTheme.typography.labelLarge, color = p.primary)
+                                    RegainSlider(
+                                        value = settings.stepUnlockTarget.toFloat(),
+                                        onValueChange = { vm.updateSettings { s -> s.copy(stepUnlockTarget = (it.toInt() / 10) * 10) } },
+                                        valueRange = 10f..150f,
+                                    )
+                                },
+                            ) { on ->
+                                if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !perms.activityRecognitionGranted) {
+                                    stepPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                                } else if (!on) {
+                                    requirePinThen("Disable Step-Walk Unlock") {
+                                        vm.updateSettings { s -> s.copy(stepUnlockEnabled = false) }
                                     }
-                                }) { Text("Unpair", color = p.danger) }
-                            }
-                        }
-                    }
-                }
-
-                // Delayed Rule Cooldown & Offline Accountability Partner PIN
-                item {
-                    GlassCard {
-                        Text("Anti-Impulse Cooldown & Partner PIN", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Rule-Weakening Cooldown", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                            Text(if (settings.ruleEditCooldownMinutes == 0) "Off" else "${settings.ruleEditCooldownMinutes}m delay", style = MaterialTheme.typography.labelLarge, color = p.secondary)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf(0, 5, 15, 60).forEach { mins ->
-                                val picked = settings.ruleEditCooldownMinutes == mins
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (picked) p.secondary.copy(alpha = 0.2f) else p.surfaceElevated)
-                                        .clickable {
-                                            if (mins < settings.ruleEditCooldownMinutes) {
-                                                requirePinThen("Lower Rule Cooldown") { vm.setRuleEditCooldownMinutes(mins) }
-                                            } else {
-                                                vm.setRuleEditCooldownMinutes(mins)
-                                            }
-                                        }
-                                        .padding(vertical = 7.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(if (mins == 0) "Off" else "${mins}m", color = if (picked) p.secondary else p.textMuted, fontWeight = FontWeight.Medium)
+                                } else {
+                                    vm.updateSettings { s -> s.copy(stepUnlockEnabled = true) }
                                 }
                             }
                         }
-                        if (settings.pendingRuleChanges.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
+                        GroupDivider()
+                        ExpandableRow(
+                            Icons.Rounded.NotificationsOff,
+                            "Quiet notifications",
+                            "${mutedNotifs.count { !it.isReviewed }} saved for later",
+                        ) {
+                            ToggleLine("While focusing", settings.notificationShieldDuringFocus) {
+                                vm.updateSettings { s -> s.copy(notificationShieldDuringFocus = it) }
+                            }
+                            ToggleLine("During schedules", settings.notificationShieldDuringSchedules) {
+                                vm.updateSettings { s -> s.copy(notificationShieldDuringSchedules = it) }
+                            }
+                            ToggleLine("From every app, except calls and alarms", settings.notificationBlockAllExceptCalls) {
+                                vm.updateSettings { s -> s.copy(notificationBlockAllExceptCalls = it) }
+                            }
+                            ToggleLine("Turn on Do Not Disturb while focusing", settings.autoDndDuringFocus) { on ->
+                                if (on && !perms.dndPolicyGranted) PermissionHelper.openDndPolicySettings(context)
+                                vm.updateSettings { s -> s.copy(autoDndDuringFocus = on) }
+                            }
+                            ToggleLine("Don't show block screens during calls", settings.pauseOnPhoneCall) {
+                                vm.updateSettings { s -> s.copy(pauseOnPhoneCall = it) }
+                            }
+                            TextButton(onClick = { showDigestDialog = true }) {
+                                Text("See saved notifications (${mutedNotifs.size})", color = p.primary)
+                            }
+                        }
+                        GroupDivider()
+                        ExpandableRow(
+                            Icons.Rounded.Key,
+                            "Extra locks",
+                            listOfNotNull(
+                                "$waiting change waiting".takeIf { waiting > 0 },
+                                "${settings.ruleEditCooldownMinutes}m wait".takeIf { settings.ruleEditCooldownMinutes > 0 },
+                                "PIN set".takeIf { settings.partnerPinEnabled },
+                                "key paired".takeIf { settings.physicalKeyEnabled },
+                            ).joinToString(" · ").ifEmpty { "For when willpower isn't enough" },
+                        ) {
+                            Text("Wait before loosening a block", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                            Text("A change that makes things easier only counts after this long.", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf(0, 5, 15, 60).forEach { mins ->
+                                    ChoiceChip(
+                                        if (mins == 0) "Off" else "${mins}m",
+                                        settings.ruleEditCooldownMinutes == mins,
+                                        Modifier.weight(1f),
+                                    ) {
+                                        if (mins < settings.ruleEditCooldownMinutes) {
+                                            requirePinThen("Lower Rule Cooldown") { vm.setRuleEditCooldownMinutes(mins) }
+                                        } else {
+                                            vm.setRuleEditCooldownMinutes(mins)
+                                        }
+                                    }
+                                }
+                            }
                             settings.pendingRuleChanges.forEach { ch ->
                                 val ready = System.currentTimeMillis() >= ch.unlockAtMillis
                                 val minsLeft = ((ch.unlockAtMillis - System.currentTimeMillis() + 59_999L) / 60_000L).coerceAtLeast(0)
@@ -1068,73 +743,40 @@ fun BlocksScreen(
                                     TextButton(onClick = { vm.cancelPendingCooldown(ch.id) }) { Text("Keep", color = p.danger) }
                                 }
                             }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        ToggleLine("Pause Overlays During Phone Calls", settings.pauseOnPhoneCall) {
-                            vm.updateSettings { s -> s.copy(pauseOnPhoneCall = it) }
-                        }
-                        ToggleLine("Auto-DND During Deep Focus", settings.autoDndDuringFocus) { on ->
-                            if (on && !perms.dndPolicyGranted) PermissionHelper.openDndPolicySettings(context)
-                            vm.updateSettings { s -> s.copy(autoDndDuringFocus = on) }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = { showPartnerPinDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = p.surfaceElevated, contentColor = p.textPrimary),
-                        ) {
-                            Text(if (settings.partnerPinEnabled) "Manage Offline Partner PIN (Active)" else "Set Offline Accountability Partner PIN")
-                        }
-                    }
-                }
-
-                // Service Reliability Watchdog & Live Heartbeat Diagnostic
-                item {
-                    GlassCard(borderColor = if (serviceHealth.usageMonitorRunning) p.primary.copy(alpha = 0.5f) else p.warning.copy(alpha = 0.6f)) {
-                        Text("Service Reliability Watchdog", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Text(
-                            "Monitors Regain's zero-Accessibility UsageStats App Guard.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = p.textMuted,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("UsageStats App Guard", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+                            Spacer(Modifier.height(10.dp))
+                            Text("Partner PIN", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                            Text("A friend keeps it. You need them to switch protections off.", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                            TextButton(onClick = { showPartnerPinDialog = true }) {
+                                Text(if (settings.partnerPinEnabled) "Manage PIN" else "Set a PIN", color = p.primary)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text("Unlock key", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                             Text(
-                                if (serviceHealth.usageMonitorRunning) "LIVE · ${serviceHealth.monitorEventCount} switches"
-                                else "STOPPED",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (serviceHealth.usageMonitorRunning) p.primary else p.warning,
-                            )
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Last Guard Heartbeat", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                            Text(
-                                if (serviceHealth.lastMonitorPollMillis > 0L) TimeFormatters.formatRelativeAgo(serviceHealth.lastMonitorPollMillis)
-                                else "Waiting for poll",
+                                if (settings.physicalKeyEnabled) "Scan it to end a strict lock early. $emergencyLeft emergency skips left this month."
+                                else "An NFC sticker, QR code or barcode you scan to end a strict lock early.",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = p.textMuted,
                             )
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Notification Listener", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                            Text(
-                                if (serviceHealth.notificationListenerConnected) "CONNECTED" else "NOT CONNECTED",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (serviceHealth.notificationListenerConnected) p.primary else p.textMuted,
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = {
-                                vm.refreshSystemState()
-                                if (!perms.usageStatsGranted) PermissionHelper.openUsageAccessSettings(context)
-                                else PermissionHelper.openBatteryOptimizationSettings(context)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = p.surfaceElevated, contentColor = p.textPrimary),
-                        ) {
-                            Text(if (!perms.usageStatsGranted) "Enable Usage Access" else "Check Battery Optimization")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                TextButton(
+                                    onClick = {
+                                        if (settings.physicalKeyEnabled) {
+                                            requirePinThen("Re-Pair Physical Key") { showPhysicalKeyDialog = true }
+                                        } else {
+                                            showPhysicalKeyDialog = true
+                                        }
+                                    },
+                                ) { Text(if (settings.physicalKeyEnabled) "Pair again" else "Pair a key", color = p.primary) }
+                                if (settings.physicalKeyEnabled) {
+                                    TextButton(onClick = { unlockBarcodeLauncher.launch(null) }) { Text("Scan", color = p.primary) }
+                                    TextButton(onClick = { vm.usePhysicalKeyEmergencyBypass() }) { Text("Skip", color = p.warning) }
+                                    TextButton(onClick = {
+                                        requirePinThen("Unpair Physical Key") {
+                                            vm.clearPhysicalKey(authorized = settings.partnerPinEnabled)
+                                        }
+                                    }) { Text("Unpair", color = p.danger) }
+                                }
+                            }
                         }
                     }
                 }
@@ -1148,6 +790,8 @@ fun BlocksScreen(
             initial = rule,
             groups = groups,
             isPro = settings.isProUnlocked,
+            canBlock = perms.usageStatsGranted && perms.overlayGranted,
+            pauseEnabled = settings.mindfulPauseEnabled,
             onSave = {
                 vm.saveAppRule(it)
                 editingApp = null
@@ -1194,26 +838,6 @@ fun BlocksScreen(
             onClearAll = { vm.clearNotifications() },
             onDismiss = { showDigestDialog = false },
         )
-    }
-    if (showImportYtDialog) {
-        var rawYt by remember { mutableStateOf("") }
-        androidx.compose.ui.window.Dialog(onDismissRequest = { showImportYtDialog = false }) {
-            androidx.compose.material3.Surface(shape = RoundedCornerShape(24.dp), color = p.surface) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Import YouTube Allowlist JSON", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                    OutlinedTextField(
-                        value = rawYt,
-                        onValueChange = { rawYt = it },
-                        label = { Text("Paste exported allowlist JSON") },
-                        modifier = Modifier.fillMaxWidth().height(160.dp),
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showImportYtDialog = false }) { Text("Cancel", color = p.textMuted) }
-                        Button(onClick = { vm.importYoutubeJson(rawYt); showImportYtDialog = false }) { Text("Import") }
-                    }
-                }
-            }
-        }
     }
     if (showPhysicalKeyDialog) {
         PhysicalKeySetupDialog(
@@ -1279,6 +903,25 @@ fun BlocksScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** A text field with its add button. Blank input is ignored. */
+@Composable
+private fun AddLine(value: String, onChange: (String) -> Unit, hint: String, onAdd: () -> Unit) {
+    val p = RegainColors.palette
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            placeholder = { Text(hint) },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(14.dp),
+        )
+        IconButton(onClick = { if (value.isNotBlank()) onAdd() }) {
+            Icon(Icons.Rounded.Add, contentDescription = "Add", tint = p.primary)
         }
     }
 }

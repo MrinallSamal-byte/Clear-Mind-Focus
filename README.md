@@ -60,7 +60,7 @@ Most screen-time blockers on Google Play and the App Store fall into two traps: 
 | --- | --- |
 | **Focus timer** | Countdown, customizable Pomodoro, and Stopwatch with laps; Doze-safe `elapsedRealtime()` engine & Android 16 rich ongoing notification |
 | **Continuous app guard** | Re-checks the foreground app every 2.5s — catches expired temp breaks, newly started schedules, bedtime, daily caps & **paced sessions** (*allow Xm → rest Ym*) |
-| **Local DNS Shield** | Opt-in on-device DNS-only `VpnService` (`10.111.222.2:53` → `NXDOMAIN`) for adult (free), custom, and 5 category filters |
+| **Local DNS Shield** | Opt-in on-device DNS-only `VpnService` (`10.111.222.2:53` → `NXDOMAIN`) for adult (free), custom, and 5 category filters, plus safe search on Google, Bing and DuckDuckGo while it runs |
 | **Friction gates** | Escalating Mindful Pause + optional **Math Puzzle**, **Exact Typing Code**, or **Step-Walk Unlock** (`TYPE_STEP_DETECTOR`) |
 | **DIY physical key** | Pair any NTAG215 NFC sticker, household barcode, or printable offline QR code (ZXing) — 2/month emergency failsafe |
 | **Anti-impulse controls** | Delayed rule-weakening **Cooldown Queue** (`5m / 15m / 60m`), salted SHA-256 **Accountability Partner PIN**, and Device Admin uninstall guard |
@@ -68,7 +68,7 @@ Most screen-time blockers on Google Play and the App Store fall into two traps: 
 | **Auto-DND & Call guard** | Automatically enables Do Not Disturb during focus (restored on exit) and pauses blocking overlays during phone calls |
 | **12 stereo soundscapes** | Real-time procedural `AudioTrack` synthesis (White/Brown/Pink noise, Rain, Waves, Fireplace, Lo-fi, 40Hz/10Hz binaural beats — zero bundled MP3s) |
 | **Calm surfaces** | 8 Studio themes (incl. OLED *Minimal Zen* & *Paper Sepia*), **Minimalist Focus Home**, Zen mode, Floating Bubble & Grayscale tint |
-| **Urge & focus analytics** | Persisted trigger breakdown (`Habit / Boredom`, `Urgent message`, `Study / Work`, `Walked Away`), peak hour, Focus Score (0–100), heatmaps & 16 milestones |
+| **Urge & focus analytics** | Persisted trigger breakdown (`Habit / Boredom`, `Urgent message`, `Study / Work`, `Walked Away`), peak hour, Focus Score (0–100), heatmaps & 15 milestones |
 | **Focus World & Burnout Guard** | Compassionate companion growth (no dying trees) + adaptive goal suggestions after heavy days or missed streaks |
 | **Shortcuts, tiles & widgets** | Pull-down **Quick Settings Tile**, 4 launcher shortcuts, Morning Briefing & Weekly Wrap notifications, plus **4 Home Screen Widgets** |
 | **Offline sharing & backup** | Weekly Focus Wrap PNG card (`FileProvider`), shareable Ruleset Packs (JSON + QR), formula-safe CSV export & atomic JSON backup/restore |
@@ -152,7 +152,7 @@ Grant **Physical Activity** permission in Profile and confirm your phone has a h
 <details>
 <summary><b>Where is the Accessibility permission?</b></summary>
 
-Removed by design. Full-app blocking uses Usage Access + Overlay, and domain blocking uses the opt-in Local DNS VPN. Because Accessibility is intentionally absent, Android prevents inspecting internal sub-app feeds (Reels/Shorts/YouTube titles/browser URL bars); those toggles remain saved local preferences.
+Removed by design. Full-app blocking uses Usage Access + Overlay, and domain blocking uses the opt-in Local DNS VPN. Because Accessibility is intentionally absent, the app cannot see inside other apps: it blocks whole apps and whole domains, not single feeds such as Reels or Shorts, single YouTube videos, or single pages in a browser.
 </details>
 
 <details>

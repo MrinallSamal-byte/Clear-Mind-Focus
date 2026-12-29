@@ -2,6 +2,18 @@
 
 All notable changes to **Clear Mind Focus** are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Safe search now applies.** While website blocking is on, the Local DNS Shield answers Google, Bing and DuckDuckGo with their filtered hosts. The switch is on by default, so existing users of website blocking get filtered results after updating.
+
+### Removed
+- **Short-video modes, the schedule option "Lock Reels & Shorts", and YouTube Study Mode.** They were saved but never applied, because the app cannot see inside other apps without an Accessibility Service. Saved values and old backups still load. The "Reel Slayer" badge is gone with them.
+- **Other switches that did nothing:** block uninstall, block force stop in Settings, block split screen, the bedtime grayscale suggestion and the schedule location label. Uninstall protection itself is unchanged and lives under Profile, Permissions.
+
+### Changed
+- **Blocking screens in plain words.** The app limit box shows four main choices with the rest under "More options"; Strict is four rows; schedules now let you pick which app group they block; the "is blocking working" panel appears only when blocking has stopped.
+
 ## [2.1.1] - 2026-12-27
 
 ### Fixed

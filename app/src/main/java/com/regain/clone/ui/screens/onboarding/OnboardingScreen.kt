@@ -224,6 +224,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         ProBadge(
                             unlocked = settings.isProUnlocked,
                             label = if (settings.isProUnlocked) "PRO EDITION · UNLOCKED" else "FREE PLAN PREVIEW",
+                            showWhenUnlocked = true,
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
@@ -235,7 +236,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "Deep focus timers, automatic Reels & Shorts loop breaking, YouTube Study Mode, and global accountability — 100% private on your phone.",
+                            "Focus timers, app and website blocking, and study rooms. 100% private on your phone.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = p.textSecondary,
                             textAlign = TextAlign.Center,
@@ -243,7 +244,7 @@ fun OnboardingScreen(vm: RegainViewModel) {
                         )
                         Spacer(Modifier.height(28.dp))
                         GroupedSection(modifier = Modifier.riseIn(3)) {
-                            FeatureHighlightRow(Icons.Rounded.PhoneDisabled, p.danger, "Stop Doomscrolling", "Breaks Instagram Reels, Shorts & Spotlight loops")
+                            FeatureHighlightRow(Icons.Rounded.PhoneDisabled, p.danger, "Stop Doomscrolling", "Block apps or give them a daily limit")
                             GroupDivider()
                             FeatureHighlightRow(Icons.Rounded.Lock, p.proGold, "Unbreakable Strict Mode", "Anti-cheat timer & Device Admin uninstall guard")
                             GroupDivider()
@@ -613,8 +614,8 @@ private fun goalVisuals(
     danger: Color,
 ): Triple<ImageVector, Color, String> = when (preset) {
     GoalPreset.COMPETITIVE_EXAMS -> Triple(Icons.Rounded.TrackChanges, primary, "JEE, NEET, UPSC, SAT & timed sprints")
-    GoalPreset.UNIVERSITY -> Triple(Icons.Rounded.School, secondary, "Lectures, assignments & YouTube Study Mode")
+    GoalPreset.UNIVERSITY -> Triple(Icons.Rounded.School, secondary, "Lectures, assignments & exam prep")
     GoalPreset.DEEP_WORK -> Triple(Icons.Rounded.LaptopMac, primary, "Coding, writing & uninterrupted blocks")
-    GoalPreset.QUIT_SCROLLING -> Triple(Icons.Rounded.PhoneDisabled, danger, "Reels/Shorts loop breaker & app caps")
+    GoalPreset.QUIT_SCROLLING -> Triple(Icons.Rounded.PhoneDisabled, danger, "App blocking & daily limits")
     GoalPreset.BETTER_SLEEP -> Triple(Icons.Rounded.NightlightRound, warning, "Bedtime wind-down & notification silence")
 }

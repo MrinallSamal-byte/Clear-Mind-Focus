@@ -18,7 +18,6 @@ import com.regain.clone.data.db.FriendEntity
 import com.regain.clone.data.db.RoomMessageEntity
 import com.regain.clone.data.db.ScheduleEntity
 import com.regain.clone.data.db.SubjectEntity
-import com.regain.clone.data.db.YoutubeRuleEntity
 import com.regain.clone.data.engine.BurnoutAssessment
 import com.regain.clone.data.engine.BurnoutGuardEngine
 import com.regain.clone.data.engine.FocusWorldEngine
@@ -28,7 +27,6 @@ import com.regain.clone.data.engine.StatsCalculator
 import com.regain.clone.data.model.AppClassification
 import com.regain.clone.data.model.AppSettings
 import com.regain.clone.data.model.CognitiveChallengeMode
-import com.regain.clone.data.model.FeedBlockMode
 import com.regain.clone.data.model.FocusProtectionMode
 import com.regain.clone.data.model.GoalPreset
 import com.regain.clone.data.model.InstalledAppInfo
@@ -74,7 +72,6 @@ data class DashboardMetrics(
     val totalFocusMinutes: Int = 0,
     val leagueTier: LeagueTier = LeagueTier.BRONZE,
     val todayBlocksCount: Int = 0,
-    val todayReelsBlocked: Int = 0,
     val estimatedMinutesSavedToday: Int = 0,
     val focusScore: Int = 0,
     val streakAtRisk: Boolean = false,
@@ -95,7 +92,6 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
     val appGroups: StateFlow<List<AppGroupEntity>> = repo.appGroups.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val schedules: StateFlow<List<ScheduleEntity>> = repo.schedules.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val blockedSites: StateFlow<List<BlockedSiteEntity>> = repo.blockedSites.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val youtubeRules: StateFlow<List<YoutubeRuleEntity>> = repo.youtubeRules.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val tasks: StateFlow<List<FocusTaskEntity>> = repo.tasks.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val blockedNotifications: StateFlow<List<BlockedNotificationEntity>> = repo.blockedNotifications.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val blockEvents: StateFlow<List<BlockEventEntity>> = repo.blockEvents.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -166,7 +162,6 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
         val weekMin = StatsCalculator.totalFocusMinutesSince(sList, weekStart)
         val totalMin = sList.sumOf { it.durationSeconds } / 60
         val todayBlocks = bList.filter { it.timestampMillis >= todayStart }
-        val reelsToday = todayBlocks.count { it.reason == "REELS_SHORTS" }
         val savedMin = todayBlocks.sumOf { it.estimatedSecondsSaved } / 60
         val strictToday = sList.count {
             it.startedAtMillis >= todayStart && it.completed && it.protectionMode == FocusProtectionMode.STRICT.name
@@ -201,7 +196,6 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
             totalFocusMinutes = totalMin,
             leagueTier = StatsCalculator.resolveLeagueTier(weekMin),
             todayBlocksCount = todayBlocks.size,
-            todayReelsBlocked = reelsToday,
             estimatedMinutesSavedToday = savedMin,
             focusScore = focusScore,
             streakAtRisk = atRisk,
@@ -654,18 +648,6 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // --- Blocking Rules ---
-    fun setFeedBlockMode(packageName: String, mode: FeedBlockMode) {
-        settingsStore.update { curr ->
-            val next = curr.feedBlockModes.toMutableMap()
-            next[packageName] = mode
-            curr.copy(feedBlockModes = next)
-        }
-    }
-
-    fun setDailyShortFeedCap(cap: Int) {
-        settingsStore.update { it.copy(dailyShortFeedCap = cap.coerceIn(1, 50)) }
-    }
-
     fun saveAppRule(rule: AppRuleEntity, assignedGroupId: String? = rule.groupId) {
         val currentRules = appRules.value
         val existing = currentRules.firstOrNull { it.packageName == rule.packageName }
@@ -774,34 +756,6 @@ class RegainViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch { repo.deleteSchedule(schedule) }
-    }
-
-    fun toggleYoutubeStudyMode(enabled: Boolean) {
-        settingsStore.update { it.copy(youtubeStudyModeEnabled = enabled) }
-    }
-
-    fun addYoutubeRule(value: String, ruleType: String) {
-        if (ruleType == "CHANNEL_ALLOW" && !requirePro("YouTube Channel Allowlist")) return
-        viewModelScope.launch { repo.addYoutubeRule(value, ruleType) }
-    }
-
-    fun toggleYoutubeRule(rule: YoutubeRuleEntity) {
-        viewModelScope.launch { repo.toggleYoutubeRule(rule) }
-    }
-
-    fun deleteYoutubeRule(rule: YoutubeRuleEntity) {
-        viewModelScope.launch { repo.deleteYoutubeRule(rule) }
-    }
-
-    fun exportYoutubeJson(): String = ExportImportUtil.encodeYoutubeList(youtubeRules.value)
-
-    fun importYoutubeJson(rawJson: String) {
-        if (!requirePro("Import YouTube Allowlist")) return
-        viewModelScope.launch {
-            repo.importYoutubeAllowlistJson(rawJson)
-                .onSuccess { count -> toast("Imported $count Study Mode rules.") }
-                .onFailure { toast("Invalid Study Mode JSON.") }
-        }
     }
 
     fun addBlockedSite(domain: String, label: String = "") {

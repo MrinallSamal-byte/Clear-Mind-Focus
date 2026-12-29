@@ -1,6 +1,13 @@
 package com.regain.clone.ui.screens.profile
 
 import android.Manifest
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Timer
+import com.regain.clone.ui.components.ExpandableRow
+import com.regain.clone.ui.components.ScreenHeader
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -8,7 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,25 +31,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Upload
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,8 +72,6 @@ import com.regain.clone.ui.components.ProBadge
 import com.regain.clone.ui.components.RegaMascot
 import com.regain.clone.ui.components.RegainPrimaryButton
 import com.regain.clone.ui.components.RegainSlider
-import com.regain.clone.ui.components.RegainSwitch
-import com.regain.clone.ui.components.SectionHeader
 import com.regain.clone.ui.screens.blocks.QrPreviewDialog
 import com.regain.clone.ui.screens.blocks.ToggleLine
 import com.regain.clone.ui.screens.focus.ThemePickerDialog
@@ -94,7 +91,6 @@ fun ProfileScreen(
     val perms by vm.permissions.collectAsState()
     val metrics by vm.metrics.collectAsState()
     val timerState by vm.timerState.collectAsState()
-    val serviceHealth by vm.serviceHealth.collectAsState()
 
     var showEditProfile by remember { mutableStateOf(false) }
     var showThemes by remember { mutableStateOf(false) }
@@ -117,195 +113,39 @@ fun ProfileScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Profile Header
-        item {
-            GlassCard {
+        item(key = "header") {
+            ScreenHeader("Profile", "Your goal, permissions and settings")
+        }
+
+        item(key = "profile") {
+            GlassCard(onClick = { showEditProfile = true }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(settings.userAvatarEmoji, fontSize = 42.sp)
+                    Text(settings.userAvatarEmoji, fontSize = 36.sp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(settings.userName, style = MaterialTheme.typography.headlineMedium, color = p.textPrimary)
-                            ProBadge(unlocked = settings.isProUnlocked, label = if (settings.isProUnlocked) "PRO" else "FREE")
-                        }
-                        Text("${settings.goalPreset.emoji} ${settings.goalPreset.label} · ID ${settings.userFriendCode}", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                        Text(settings.userName, style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
+                        Text("Level ${metrics.level} · ${metrics.leagueTier.label} · ${metrics.totalXp} XP", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
                         Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Level ${metrics.level} · ${metrics.leagueTier.label}", style = MaterialTheme.typography.labelMedium, color = p.primary)
-                            Text("${metrics.totalXp} XP", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                        }
-                        Spacer(Modifier.height(4.dp))
                         LinearProgressIndicator(
                             progress = { metrics.levelProgress },
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
                             color = p.primary,
                             trackColor = p.surfaceBorder,
+                            drawStopIndicator = {},
+                            gapSize = 0.dp,
                         )
                     }
-                    IconButton(onClick = { showEditProfile = true }) {
-                        Icon(Icons.Rounded.Edit, null, tint = p.textSecondary)
-                    }
-                }
-            }
-        }
-
-        // Regain Pro Card + Instant Free/Pro Switcher
-        item {
-            GlassCard(
-                backgroundColor = p.proGold.copy(alpha = 0.08f),
-                onClick = { vm.openPaywall() },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.WorkspacePremium, null, tint = p.proGold, modifier = Modifier.size(34.dp))
                     Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (settings.isProUnlocked) "Regain Pro Active" else "Upgrade to Regain Pro",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = p.proGold,
-                        )
-                        Text(settings.activePlanLabel, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                    }
-                    Text("View Plans", style = MaterialTheme.typography.labelLarge, color = p.proGold)
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Pro Features Test Toggle (Free ↔ Pro)", style = MaterialTheme.typography.bodyMedium, color = p.textPrimary)
-                    RegainSwitch(
-                        checked = settings.isProUnlocked,
-                        onCheckedChange = { vm.toggleProStatus(it) },
-                        activeColor = p.proGold,
-                    )
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit profile", tint = p.textMuted, modifier = Modifier.size(18.dp))
                 }
             }
         }
 
-        // Permissions & Protection Center (clean Apple-style grouped rows)
-        item {
-            GroupedSection(
-                title = "Permissions Center · ${perms.coreGrantedCount}/4 Active",
-                trailing = {
-                    IconButton(onClick = { vm.refreshSystemState() }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = p.primary, modifier = Modifier.size(18.dp))
-                    }
-                },
-            ) {
-                PermissionRow("Usage Access", "Real screen time & zero-Accessibility app blocking", perms.usageStatsGranted) {
-                    PermissionHelper.openUsageAccessSettings(context)
-                }
-                GroupDivider()
-                PermissionRow("Display Over Other Apps", "Block shield overlay, floating bubble & dim tint", perms.overlayGranted) {
-                    PermissionHelper.openOverlaySettings(context)
-                }
-                GroupDivider()
-                PermissionRow("Notification Listener", "Notification Shield & Digest Vault", perms.notificationListenerGranted) {
-                    PermissionHelper.openNotificationListenerSettings(context)
-                }
-                GroupDivider()
-                PermissionRow("App Notifications", "Live countdown & milestone alerts", perms.postNotificationsGranted) {
-                    PermissionHelper.openAppNotificationSettings(context)
-                }
-                GroupDivider()
-                PermissionRow("Uninstall Protection", "Device Admin guard in Strict Mode", perms.deviceAdminGranted) {
-                    val strictTimerActive = timerState.isRunning &&
-                        timerState.protectionMode == com.regain.clone.data.model.FocusProtectionMode.STRICT &&
-                        settings.isProUnlocked
-                    val lockedNow = settings.isStrictLockedNow(System.currentTimeMillis()) || strictTimerActive
-                    if (perms.deviceAdminGranted && !lockedNow) {
-                        PermissionHelper.disableDeviceAdmin(context)
-                        vm.refreshSystemState()
-                    } else {
-                        PermissionHelper.requestDeviceAdmin(context)
-                    }
-                }
-                GroupDivider()
-                PermissionRow("Unrestricted Battery", "Keep timer & blocker alive", perms.batteryUnrestricted) {
-                    PermissionHelper.openBatteryOptimizationSettings(context)
-                }
-                GroupDivider()
-                PermissionRow("Do Not Disturb Policy", "Auto-DND during Deep Focus", perms.dndPolicyGranted) {
-                    PermissionHelper.openDndPolicySettings(context)
-                }
-                GroupDivider()
-                PermissionRow("Physical Activity (Steps)", "Optional Step-Walk Unlock", perms.activityRecognitionGranted) {
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                        stepPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                    }
-                }
-                GroupDivider()
-                PermissionRow("Fine Location (Wi-Fi SSID)", "Optional Wi-Fi auto-schedules", perms.locationGranted) {
-                    locPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                }
-            }
-        }
-
-        // Focus & Appearance Preferences
-        item {
+        item(key = "goal") {
             GlassCard {
-                Text("Focus & Display Preferences", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { showThemes = true }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Palette, null, tint = p.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Active Theme", style = MaterialTheme.typography.bodyLarge, color = p.textPrimary)
-                        Text(settings.activeTheme.label, style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                    }
-                    Text("Change", color = p.primary, style = MaterialTheme.typography.labelLarge)
-                }
-                ToggleLine("Keep Screen On While Focusing", settings.keepScreenOn) {
-                    vm.updateSettings { s -> s.copy(keepScreenOn = it) }
-                }
-                ToggleLine("Auto-start Breaks (Pomodoro)", settings.autoStartBreaks) {
-                    vm.updateSettings { s -> s.copy(autoStartBreaks = it) }
-                }
-                ToggleLine("Auto-start Next Focus Cycle", settings.autoStartNextFocus) {
-                    vm.updateSettings { s -> s.copy(autoStartNextFocus = it) }
-                }
-                ToggleLine("Completion Sound Chime", settings.completionSoundEnabled) {
-                    vm.updateSettings { s -> s.copy(completionSoundEnabled = it) }
-                }
-                ToggleLine("Vibration Feedback", settings.vibrationEnabled) {
-                    vm.updateSettings { s -> s.copy(vibrationEnabled = it) }
-                }
-                ToggleLine("Flip-to-Focus Detection", settings.flipToFocusEnabled) {
-                    vm.updateSettings { s -> s.copy(flipToFocusEnabled = it) }
-                }
-                ToggleLine("Morning Focus Briefing (8:30 AM)", settings.morningBriefingEnabled) {
-                    vm.updateSettings { s -> s.copy(morningBriefingEnabled = it) }
-                    vm.syncDigestAlarms()
-                }
-                ToggleLine("Weekly Focus Wrap Digest (Sun 8 PM)", settings.weeklyDigestEnabled) {
-                    vm.updateSettings { s -> s.copy(weeklyDigestEnabled = it) }
-                    vm.syncDigestAlarms()
-                }
-                ToggleLine("Burnout Guard & Adaptive Goals", settings.burnoutGuardEnabled) {
-                    vm.updateSettings { s -> s.copy(burnoutGuardEnabled = it) }
-                }
-                ToggleLine("Grayscale Dim Overlay (Pro)", settings.grayscaleOverlayEnabled) {
-                    vm.toggleGrayscaleOverlay(it)
-                }
-                if (settings.grayscaleOverlayEnabled) {
-                    RegainSlider(
-                        value = settings.grayscaleStrength,
-                        onValueChange = { vm.setGrayscaleStrength(it) },
-                        valueRange = 0.2f..0.85f,
-                    )
-                }
-                TextButton(onClick = { PermissionHelper.openGrayscaleDisplaySettings(context) }) {
-                    Text("Open Android System Grayscale / Color Correction", color = p.secondary)
-                }
-                Spacer(Modifier.height(4.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Daily Focus Goal", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                    Text(TimeFormatters.formatDurationShort(settings.dailyFocusGoalMinutes), style = MaterialTheme.typography.labelLarge, color = p.primary)
+                    Text("Daily focus goal", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                    Text(TimeFormatters.formatDurationShort(settings.dailyFocusGoalMinutes), style = MaterialTheme.typography.titleMedium, color = p.primary)
                 }
                 RegainSlider(
                     value = settings.dailyFocusGoalMinutes.toFloat(),
@@ -315,26 +155,131 @@ fun ProfileScreen(
             }
         }
 
-        // Home Screen Widgets & Data Backup
-        item {
-            GlassCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Widgets, null, tint = p.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Home Screen Widgets", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Text("Long-press your launcher → Widgets → Regain to add the Focus Streak or Screen Time Guard widget.", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
+        item(key = "settings") {
+            val coreOn = perms.coreGrantedCount
+            GroupedSection {
+                ExpandableRow(
+                    Icons.Rounded.Shield,
+                    "Permissions",
+                    if (coreOn == 4) "All set" else "$coreOn of 4 main permissions are on",
+                    summaryColor = if (coreOn == 4) p.primary else p.warning,
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    PermissionRow("Usage access", "Needed to block apps and show screen time", perms.usageStatsGranted) {
+                        PermissionHelper.openUsageAccessSettings(context)
+                    }
+                    GroupDivider()
+                    PermissionRow("Display over other apps", "Needed to show the block screen", perms.overlayGranted) {
+                        PermissionHelper.openOverlaySettings(context)
+                    }
+                    GroupDivider()
+                    PermissionRow("Notification access", "To quiet and save notifications", perms.notificationListenerGranted) {
+                        PermissionHelper.openNotificationListenerSettings(context)
+                    }
+                    GroupDivider()
+                    PermissionRow("Uninstall protection", "Stops removing the app in strict mode", perms.deviceAdminGranted) {
+                        val strictTimerActive = timerState.isRunning &&
+                            timerState.protectionMode == com.regain.clone.data.model.FocusProtectionMode.STRICT &&
+                            settings.isProUnlocked
+                        val lockedNow = settings.isStrictLockedNow(System.currentTimeMillis()) || strictTimerActive
+                        if (perms.deviceAdminGranted && !lockedNow) {
+                            PermissionHelper.disableDeviceAdmin(context)
+                            vm.refreshSystemState()
+                        } else {
+                            PermissionHelper.requestDeviceAdmin(context)
+                        }
+                    }
+                    GroupDivider()
+                    PermissionRow("Notifications", "Timer countdown and alerts", perms.postNotificationsGranted) {
+                        PermissionHelper.openAppNotificationSettings(context)
+                    }
+                    GroupDivider()
+                    PermissionRow("Unrestricted battery", "Keeps the timer and blocking running", perms.batteryUnrestricted) {
+                        PermissionHelper.openBatteryOptimizationSettings(context)
+                    }
+                    GroupDivider()
+                    PermissionRow("Do Not Disturb", "Optional, for quiet focus", perms.dndPolicyGranted) {
+                        PermissionHelper.openDndPolicySettings(context)
+                    }
+                    GroupDivider()
+                    PermissionRow("Physical activity", "Optional, for walk to unlock", perms.activityRecognitionGranted) {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                            stepPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                        }
+                    }
+                    GroupDivider()
+                    PermissionRow("Precise location", "Optional, for Wi-Fi schedules", perms.locationGranted) {
+                        locPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    }
+                    TextButton(onClick = { vm.refreshSystemState() }, modifier = Modifier.padding(horizontal = 6.dp)) {
+                        Text("Check again", color = p.primary)
                     }
                 }
-            }
-        }
-
-        item {
-            GlassCard {
-                Text("Backup, Export & Onboarding", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
+                GroupDivider()
+                ExpandableRow(Icons.Rounded.Palette, "Look", settings.activeTheme.label) {
+                    TextButton(onClick = { showThemes = true }) { Text("Change theme", color = p.primary) }
+                    ToggleLine("Keep screen on while focusing", settings.keepScreenOn) {
+                        vm.updateSettings { s -> s.copy(keepScreenOn = it) }
+                    }
+                    ToggleLine("Grayscale screen dimmer", settings.grayscaleOverlayEnabled) {
+                        vm.toggleGrayscaleOverlay(it)
+                    }
+                    if (settings.grayscaleOverlayEnabled) {
+                        RegainSlider(
+                            value = settings.grayscaleStrength,
+                            onValueChange = { vm.setGrayscaleStrength(it) },
+                            valueRange = 0.2f..0.85f,
+                        )
+                    }
+                    TextButton(onClick = { PermissionHelper.openGrayscaleDisplaySettings(context) }) {
+                        Text("Android colour settings", color = p.primary)
+                    }
+                    TextButton(onClick = { vm.setFocusHomeOpen(true) }) {
+                        Text("Open calm home screen", color = p.primary)
+                    }
+                }
+                GroupDivider()
+                ExpandableRow(Icons.Rounded.Timer, "Timer", "Breaks, sounds and gestures") {
+                    ToggleLine("Start breaks automatically", settings.autoStartBreaks) {
+                        vm.updateSettings { s -> s.copy(autoStartBreaks = it) }
+                    }
+                    ToggleLine("Start the next round automatically", settings.autoStartNextFocus) {
+                        vm.updateSettings { s -> s.copy(autoStartNextFocus = it) }
+                    }
+                    ToggleLine("Sound when a session ends", settings.completionSoundEnabled) {
+                        vm.updateSettings { s -> s.copy(completionSoundEnabled = it) }
+                    }
+                    ToggleLine("Vibration", settings.vibrationEnabled) {
+                        vm.updateSettings { s -> s.copy(vibrationEnabled = it) }
+                    }
+                    ToggleLine("Flip phone face down to start", settings.flipToFocusEnabled) {
+                        vm.updateSettings { s -> s.copy(flipToFocusEnabled = it) }
+                    }
+                }
+                GroupDivider()
+                ExpandableRow(
+                    Icons.Rounded.Notifications,
+                    "Reminders and goals",
+                    if (settings.targetExamName.isBlank()) "Daily, weekly and burnout nudges" else "Counting down to ${settings.targetExamName}",
+                ) {
+                    ToggleLine("Morning reminder at 8:30", settings.morningBriefingEnabled) {
+                        vm.updateSettings { s -> s.copy(morningBriefingEnabled = it) }
+                        vm.syncDigestAlarms()
+                    }
+                    ToggleLine("Weekly summary on Sunday evening", settings.weeklyDigestEnabled) {
+                        vm.updateSettings { s -> s.copy(weeklyDigestEnabled = it) }
+                        vm.syncDigestAlarms()
+                    }
+                    ToggleLine("Suggest a lighter goal when tired", settings.burnoutGuardEnabled) {
+                        vm.updateSettings { s -> s.copy(burnoutGuardEnabled = it) }
+                    }
+                    TextButton(onClick = { showExamDialog = true }) {
+                        Text(if (settings.targetExamName.isBlank()) "Add an exam or deadline countdown" else "Edit countdown", color = p.primary)
+                    }
+                }
+                GroupDivider()
+                ExpandableRow(Icons.Rounded.SwapVert, "Backup and sharing", "Save, restore or share your setup") {
+                    TextButton(
                         onClick = {
                             vm.exportJsonBackup { json ->
                                 val send = Intent(Intent.ACTION_SEND).apply {
@@ -346,85 +291,46 @@ fun ProfileScreen(
                                     .onFailure { vm.toast("No share app found.") }
                             }
                         },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Export JSON")
-                    }
-                    OutlinedButton(
-                        onClick = { showImportJson = true },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.Upload, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Import JSON")
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Watchdog Status", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                    Text(
-                        if (serviceHealth.usageMonitorRunning) "App Guard LIVE" else "Grant Usage Access",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (serviceHealth.usageMonitorRunning) p.primary else p.warning,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = { showExamDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        if (settings.targetExamName.isBlank()) "Set Target Exam / Goal Countdown"
-                        else "🎯 Exam Countdown: ${settings.targetExamName}",
-                        color = p.secondary,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
+                    ) { Text("Back up my data", color = p.primary) }
+                    TextButton(onClick = { showImportJson = true }) { Text("Restore a backup", color = p.primary) }
+                    TextButton(
                         onClick = {
                             vm.exportRulesetPackJson("${settings.userName}'s Pack", compact = true) { json ->
                                 qrPackBitmap = QrCodeUtil.generateQrBitmap(json, 720)
                                 showQrPackDialog = true
                             }
                         },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Share Pack QR") }
-                    OutlinedButton(
-                        onClick = { showImportPack = true },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Import Pack") }
+                    ) { Text("Share my rules as a QR code", color = p.primary) }
+                    TextButton(onClick = { showImportPack = true }) { Text("Import someone's rules", color = p.primary) }
                 }
-                Spacer(Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = { vm.setFocusHomeOpen(true) },
-                    modifier = Modifier.fillMaxWidth(),
+                GroupDivider()
+                ExpandableRow(
+                    Icons.Rounded.WorkspacePremium,
+                    "Regain Pro",
+                    if (settings.isProUnlocked) "Active" else "Free plan",
+                    iconTint = p.proGold,
                 ) {
-                    Text("Open Minimalist Focus Home", color = p.primary)
+                    Text(settings.activePlanLabel, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+                    TextButton(onClick = { vm.openPaywall() }) { Text("View plans", color = p.primary) }
+                    ToggleLine("Pro features (test switch)", settings.isProUnlocked) { vm.toggleProStatus(it) }
                 }
-                Spacer(Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = { vm.replayOnboarding() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Replay Onboarding Walkthrough", color = p.textSecondary)
+                GroupDivider()
+                ExpandableRow(Icons.Rounded.Info, "About and privacy", "Everything stays on your phone") {
+                    Text(
+                        "No accounts, no ads and no analytics. Your rules and history never leave this phone, and cloud backup is off. " +
+                            "The internet permission is only used to pass along allowed DNS lookups when you turn on website blocking.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = p.textSecondary,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Widgets: long-press your home screen, choose Widgets, then this app.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = p.textSecondary,
+                    )
+                    TextButton(onClick = { vm.replayOnboarding() }) { Text("Replay the introduction", color = p.primary) }
+                    Text("Clear Mind Focus v2.1.1", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
                 }
-            }
-        }
-
-        item {
-            GlassCard {
-                Text("100% On-Device Privacy", style = MaterialTheme.typography.titleMedium, color = p.primary)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Zero Accessibility Service, zero QUERY_ALL_PACKAGES, and cloud backup disabled. INTERNET permission is declared strictly for forwarding allowed UDP port-53 DNS lookups inside the opt-in Local DNS Shield VPN (zero HTTP calls, zero analytics, zero accounts). All app rules, focus logs, urge tags, and salted PIN hashes stay 100% on your device.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = p.textMuted,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text("Clear Mind Focus v2.1.1", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
             }
         }
     }
@@ -556,12 +462,11 @@ fun ProPaywallDialog(
         "Strict Mode & Anti-Uninstall Device Admin Lock",
         "Unlimited App Limits & Shared App Groups",
         "Unlimited Smart Schedules & Bedtime Strict Mode",
-        "YouTube Study Mode Channel Allowlist & JSON Sync",
         "Website Blocker Category Filters (Social, News, Gaming…)",
         "8 Premium Themes & Dynamic Ambient Backdrops",
         "10+ Synthesized Soundscapes & Binaural 40Hz/10Hz Beats",
         "Floating Draggable Timer Bubble & Grayscale Overlay",
-        "Home Screen Shield & Settings Force-Stop Defense",
+        "Home screen blocking in Strict mode",
         "Extended 30-Day & All-Time Analytics + CSV/JSON Export",
         "Unlimited Custom Subjects & Private Focus Rooms",
         "100% Ad-Free Experience",
@@ -579,7 +484,7 @@ fun ProPaywallDialog(
             ) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        ProBadge(unlocked = isProUnlocked, label = "REGAIN PRO")
+                        ProBadge(unlocked = isProUnlocked, label = "REGAIN PRO", showWhenUnlocked = true)
                         IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null, tint = p.textSecondary) }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {

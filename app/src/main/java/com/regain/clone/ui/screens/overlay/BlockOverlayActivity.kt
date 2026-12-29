@@ -337,7 +337,7 @@ class BlockOverlayActivity : ComponentActivity() {
                         if (allowTempBreak && cognitivePrompt != null) {
                             Spacer(Modifier.height(12.dp))
                             GlassCard {
-                                Text("COGNITIVE FRICTION GATE", style = MaterialTheme.typography.labelSmall, color = p.secondary, fontWeight = FontWeight.Medium)
+                                Text("SOLVE TO CONTINUE", style = MaterialTheme.typography.labelSmall, color = p.secondary, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(4.dp))
                                 Text(cognitivePrompt.promptText, style = MaterialTheme.typography.titleMedium, color = p.textPrimary, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.height(6.dp))

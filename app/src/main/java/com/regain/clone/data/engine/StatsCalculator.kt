@@ -241,7 +241,6 @@ object StatsCalculator {
         val totalMinutes = sessions.sumOf { it.durationSeconds } / 60
         val totalHours = totalMinutes / 60
         val strictSessions = sessions.count { it.completed && it.protectionMode == FocusProtectionMode.STRICT.name }
-        val reelsBlocked = blockEvents.count { it.reason == "REELS_SHORTS" }
         val earlyBird = sessions.any {
             Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).hour in 4..6 && it.completed
         }
@@ -263,7 +262,6 @@ object StatsCalculator {
             MilestoneBadge("m_1000h", "1000 Hours", "Regain Legend", "🌟", totalHours, 1000, totalHours >= 1000),
             MilestoneBadge("m_s7", "7-Day Streak", "One solid week", "📅", streakPeak, 7, streakPeak >= 7),
             MilestoneBadge("m_s30", "30-Day Streak", "Habit forged", "🛡️", streakPeak, 30, streakPeak >= 30),
-            MilestoneBadge("m_reels", "Reel Slayer", "Block 50 Shorts/Reels", "✂️", reelsBlocked, 50, reelsBlocked >= 50),
             MilestoneBadge("m_strict", "Iron Will", "10 Strict sessions", "🔒", strictSessions, 10, strictSessions >= 10),
             MilestoneBadge("m_early", "Early Bird", "Session before 7 AM", "🌅", if (earlyBird) 1 else 0, 1, earlyBird),
             MilestoneBadge("m_night", "Night Owl", "Session after 10 PM", "🦉", if (nightOwl) 1 else 0, 1, nightOwl),

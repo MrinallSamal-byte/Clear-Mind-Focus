@@ -16,6 +16,7 @@ import com.regain.clone.RegainApp
 import com.regain.clone.data.db.BlockedSiteEntity
 import com.regain.clone.data.engine.BlockingContext
 import com.regain.clone.data.engine.BlockingEngine
+import com.regain.clone.data.engine.SafeSearch
 import com.regain.clone.data.model.BlockReason
 import com.regain.clone.util.TimeFormatters
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Routes ONLY DNS queries sent to 10.111.222.2:53 through the TUN interface:
  * - Zero HTTP/HTTPS interception, zero TLS decryption, zero remote proxy servers.
  * - Blocked domains return RFC 1035 NXDOMAIN instantaneously.
+ * - With safe search on, search engines resolve to their filtered hosts (see [SafeSearch]).
  * - Allowed domains are forwarded via protected UDP socket to system DNS servers (fallback 1.1.1.1).
  */
 class RegainDnsVpnService : VpnService() {
@@ -150,12 +152,18 @@ class RegainDnsVpnService : VpnService() {
             return
         }
 
+        val safeHost = if (safeSearchOn()) SafeSearch.safeHostFor(domain) else null
+
         // Drop excess concurrent lookups instead of queueing unbounded coroutines
         if (!forwardLimiter.tryAcquire()) return
         scope.launch {
             try {
                 val upstream = pickUpstreamDns()
-                val replyDns = forwardDnsQuery(dnsPayload, upstream) ?: return@launch
+                val replyDns = if (safeHost != null) {
+                    answerWithSafeHost(dnsPayload, safeHost, upstream)
+                } else {
+                    forwardDnsQuery(dnsPayload, upstream)
+                } ?: return@launch
                 val replyPacket = buildIpv4UdpPacket(dstIp, srcIp, dstPort, srcPort, replyDns)
                 if (replyPacket.size <= TUN_MTU) {
                     synchronized(writeLock) { runCatching { output.write(replyPacket) } }
@@ -164,6 +172,24 @@ class RegainDnsVpnService : VpnService() {
                 forwardLimiter.release()
             }
         }
+    }
+
+    private fun safeSearchOn(): Boolean =
+        runCatching { RegainApp.instance.settingsStore.current.safeSearchEnabled }.getOrDefault(false)
+
+    /**
+     * Answers a search engine's name with its filtered host's address. A failed lookup returns
+     * nothing, so the app retries instead of falling back to unfiltered results.
+     */
+    private fun answerWithSafeHost(query: ByteArray, safeHost: String, upstream: InetAddress): ByteArray? {
+        val type = SafeSearch.questionType(query)
+        // HTTPS and other records could point around the filter, so they get "no data".
+        if (type != SafeSearch.TYPE_A && type != SafeSearch.TYPE_AAAA) {
+            return SafeSearch.buildAddressReply(query, emptyList())
+        }
+        val id = ((query[0].toInt() and 0xFF) shl 8) or (query[1].toInt() and 0xFF)
+        val lookup = forwardDnsQuery(SafeSearch.buildQuery(id, safeHost, type), upstream) ?: return null
+        return SafeSearch.buildAddressReply(query, SafeSearch.addressesOf(lookup, type))
     }
 
     private fun shouldBlockDomain(domain: String): Boolean {

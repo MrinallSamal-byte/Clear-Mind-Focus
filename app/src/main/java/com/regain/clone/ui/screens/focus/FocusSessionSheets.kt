@@ -1,8 +1,5 @@
 package com.regain.clone.ui.screens.focus
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,17 +10,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -34,14 +28,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.regain.clone.data.model.FocusProtectionMode
 import com.regain.clone.data.model.MainTab
 import com.regain.clone.data.model.RegaMood
-import com.regain.clone.data.model.TimerMode
+import com.regain.clone.data.model.TimerPhase
+import com.regain.clone.data.engine.RoutinePresets
+import com.regain.clone.ui.components.ChoiceChip
+import com.regain.clone.ui.components.NavRow
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MusicNote
 import com.regain.clone.ui.components.GroupDivider
 import com.regain.clone.ui.components.GroupedSection
 import com.regain.clone.ui.components.IconTile
@@ -53,10 +51,16 @@ import com.regain.clone.ui.components.riseIn
 import com.regain.clone.ui.theme.RegainColors
 import com.regain.clone.ui.viewmodel.RegainViewModel
 
-/** Last look at the session before it starts. Every control edits the same settings as the main screen. */
+/** Everything about a session that isn't the clock: blocking, sounds, routines and extras. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FocusSetupSheet(vm: RegainViewModel, onStart: () -> Unit, onDismiss: () -> Unit) {
+fun FocusSetupSheet(
+    vm: RegainViewModel,
+    onStart: () -> Unit,
+    onDismiss: () -> Unit,
+    onOpenSounds: () -> Unit,
+    onFullScreen: () -> Unit,
+) {
     val p = RegainColors.palette
     val settings by vm.settings.collectAsState()
     val timer by vm.timerState.collectAsState()
@@ -76,70 +80,59 @@ fun FocusSetupSheet(vm: RegainViewModel, onStart: () -> Unit, onDismiss: () -> U
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Set up your focus", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
+            Text("Session options", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
 
-            RegainSegmentedControl(
-                options = TimerMode.entries,
-                selected = timer.mode,
-                labelOf = { it.label },
-                onSelect = { vm.selectTimerMode(it) },
-                modifier = Modifier.riseIn(0),
-            )
+            // The blocking level is fixed once a session runs.
+            if (!timer.isRunning) {
+                RegainSegmentedControl(
+                    options = FocusProtectionMode.entries,
+                    selected = timer.protectionMode,
+                    labelOf = { it.label },
+                    onSelect = { vm.selectProtectionMode(it) },
+                    accentColor = if (timer.protectionMode == FocusProtectionMode.STRICT) p.proGold else p.primary,
+                    modifier = Modifier.riseIn(0),
+                )
+                Text(
+                    when (timer.protectionMode) {
+                        FocusProtectionMode.NORMAL -> "Just a timer. No extra apps are blocked."
+                        FocusProtectionMode.FOCUS -> "Your chosen apps are blocked while the timer runs."
+                        FocusProtectionMode.STRICT -> "Apps are blocked, you can't pause, and stopping needs an emergency exit."
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = p.textMuted,
+                )
+            }
 
-            if (timer.mode != TimerMode.STOPWATCH) {
-                Row(
-                    Modifier.riseIn(1).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+            GroupedSection(modifier = Modifier.riseIn(1)) {
+                NavRow(
+                    Icons.Rounded.Shield,
+                    "Blocked apps",
+                    if (blocked == 1) "1 app blocked during focus" else "$blocked apps blocked during focus",
+                    iconTint = p.primary,
                 ) {
-                    listOf(15, 25, 45, 50, 60, 90, 120).forEach { mins ->
-                        val selected = timer.totalSeconds == mins * 60
-                        Text(
-                            "${mins}m",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) p.primary else p.textMuted,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (selected) p.primaryDim else Color.Transparent)
-                                .clickable { vm.setTimerDurationMinutes(mins) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                    }
+                    onDismiss()
+                    vm.selectTab(MainTab.BLOCKS)
+                }
+                GroupDivider()
+                NavRow(
+                    Icons.Rounded.MusicNote,
+                    "Background sounds",
+                    if (settings.soundVolumes.isEmpty()) "Off" else "${settings.soundVolumes.size} playing",
+                    onClick = onOpenSounds,
+                )
+            }
+
+            Text("Routines — one tap sets everything up", style = MaterialTheme.typography.labelLarge, color = p.textSecondary)
+            Row(
+                Modifier.riseIn(2).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                RoutinePresets.all.forEach { preset ->
+                    ChoiceChip(preset.name, settings.activeRoutineId == preset.id) { vm.applyPreset(preset) }
                 }
             }
 
-            RegainSegmentedControl(
-                options = FocusProtectionMode.entries,
-                selected = timer.protectionMode,
-                labelOf = { it.label },
-                onSelect = { vm.selectProtectionMode(it) },
-                accentColor = if (timer.protectionMode == FocusProtectionMode.STRICT) p.proGold else p.primary,
-                modifier = Modifier.riseIn(2),
-            )
-
             GroupedSection(modifier = Modifier.riseIn(3)) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onDismiss()
-                            vm.selectTab(MainTab.BLOCKS)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconTile(Icons.Rounded.Shield, p.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Blocked apps", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Text(
-                            if (blocked == 1) "1 app set to block during focus" else "$blocked apps set to block during focus",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = p.textMuted,
-                        )
-                    }
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted)
-                }
-                GroupDivider()
                 SetupToggle(Icons.Rounded.PictureInPictureAlt, "Floating timer bubble", settings.floatingBubbleEnabled) {
                     vm.toggleFloatingBubble(it)
                 }
@@ -151,13 +144,24 @@ fun FocusSetupSheet(vm: RegainViewModel, onStart: () -> Unit, onDismiss: () -> U
                 SetupToggle(Icons.Rounded.ScreenRotation, "Flip phone to focus", settings.flipToFocusEnabled) { on ->
                     vm.updateSettings { it.copy(flipToFocusEnabled = on) }
                 }
+                GroupDivider()
+                NavRow(Icons.Rounded.Fullscreen, "Full screen timer", onClick = onFullScreen)
+                GroupDivider()
+                NavRow(Icons.Rounded.Home, "Calm home screen", "Only the essentials") {
+                    onDismiss()
+                    vm.setFocusHomeOpen(true)
+                }
             }
 
             RegainPrimaryButton(
-                text = "Start Focus Now",
-                onClick = onStart,
+                text = when {
+                    timer.isRunning -> "Done"
+                    timer.phase == TimerPhase.PAUSED -> "Resume"
+                    else -> "Start focus"
+                },
+                onClick = if (timer.isRunning) onDismiss else onStart,
                 accentStart = if (timer.protectionMode == FocusProtectionMode.STRICT) p.proGold else p.primary,
-                glow = true,
+                glow = !timer.isRunning,
                 modifier = Modifier.riseIn(4).padding(top = 4.dp),
             )
         }

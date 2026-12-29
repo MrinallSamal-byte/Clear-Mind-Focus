@@ -1,9 +1,21 @@
 package com.regain.clone.ui.screens.insights
 
 import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.regain.clone.ui.components.ExpandableRow
+import com.regain.clone.ui.components.GoalProgressRing
+import com.regain.clone.ui.components.GroupDivider
+import com.regain.clone.ui.components.GroupedSection
+import com.regain.clone.ui.components.NoticeBar
+import com.regain.clone.ui.components.ScreenHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +29,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -29,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,8 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +67,6 @@ import com.regain.clone.ui.components.GlassCard
 import com.regain.clone.ui.components.HourlyBarChart
 import com.regain.clone.ui.components.ProBadge
 import com.regain.clone.ui.components.RegainSegmentedControl
-import com.regain.clone.ui.components.SectionHeader
 import com.regain.clone.ui.components.StreakHeatmap
 import com.regain.clone.ui.components.SubjectDonutChart
 import com.regain.clone.ui.theme.RegainColors
@@ -130,6 +136,40 @@ fun InsightsScreen(
         else -> "First tracked day"
     }
 
+    var menuOpen by remember { mutableStateOf(false) }
+
+    fun shareWeeklyWrap() {
+        uiScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                val card = ShareCardGenerator.generateWeeklyWrapCard(
+                    userName = settings.userName,
+                    focusScore = metrics.focusScore,
+                    weekFocusMinutes = metrics.weekFocusMinutes,
+                    streakDays = metrics.currentStreak,
+                    blocksSaved = blockEvents.count { it.timestampMillis >= TimeFormatters.startOfDaysAgoMillis(6) },
+                    leagueName = metrics.leagueTier.label,
+                    topSubject = subjectBreakdown.firstOrNull()?.name ?: "Deep Work",
+                )
+                QrCodeUtil.shareBitmapPng(context, card, "regain_weekly_wrap.png", "Share Weekly Focus Wrap")
+            }
+            if (!ok) vm.toast("Could not open share sheet.")
+        }
+    }
+
+    fun exportCsv() {
+        vm.exportCsvSessions { csv ->
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_SUBJECT, "Regain Focus Sessions CSV")
+                putExtra(Intent.EXTRA_TEXT, csv)
+            }
+            runCatching { context.startActivity(Intent.createChooser(send, "Export Focus CSV")) }
+                .onFailure { vm.toast("No share app found.") }
+        }
+    }
+
+    val longRange = effectiveRange == InsightsRange.MONTH || effectiveRange == InsightsRange.ALL
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -140,242 +180,115 @@ fun InsightsScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Header + Export CSV
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Insights", style = MaterialTheme.typography.headlineLarge, color = p.textPrimary)
-                    Text("Screen time, focus trends & milestones", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
-                        uiScope.launch {
-                            val ok = withContext(Dispatchers.IO) {
-                                val card = ShareCardGenerator.generateWeeklyWrapCard(
-                                    userName = settings.userName,
-                                    focusScore = metrics.focusScore,
-                                    weekFocusMinutes = metrics.weekFocusMinutes,
-                                    streakDays = metrics.currentStreak,
-                                    blocksSaved = blockEvents.count { it.timestampMillis >= TimeFormatters.startOfDaysAgoMillis(6) },
-                                    leagueName = metrics.leagueTier.label,
-                                    topSubject = subjectBreakdown.firstOrNull()?.name ?: "Deep Work",
-                                )
-                                QrCodeUtil.shareBitmapPng(context, card, "regain_weekly_wrap.png", "Share Weekly Focus Wrap")
-                            }
-                            if (!ok) vm.toast("Could not open share sheet.")
-                        }
-                    }) {
-                        Icon(Icons.Rounded.Share, null, tint = p.secondary, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Wrap", color = p.secondary, fontWeight = FontWeight.Medium)
+        item(key = "header") {
+            ScreenHeader("Insights", "How your focus is going") {
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share or export", tint = p.textSecondary)
                     }
-                    TextButton(onClick = {
-                        vm.exportCsvSessions { csv ->
-                            val send = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/csv"
-                                putExtra(Intent.EXTRA_SUBJECT, "Regain Focus Sessions CSV")
-                                putExtra(Intent.EXTRA_TEXT, csv)
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(send, "Export Focus CSV")) }
-                                .onFailure { vm.toast("No share app found.") }
-                        }
-                    }) {
-                        Icon(Icons.Rounded.Download, null, tint = p.primary, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("CSV", color = p.primary, fontWeight = FontWeight.Medium)
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Share weekly summary") }, onClick = { menuOpen = false; shareWeeklyWrap() })
+                        DropdownMenuItem(text = { Text("Export sessions (CSV)") }, onClick = { menuOpen = false; exportCsv() })
                     }
                 }
             }
         }
 
-        // Animated Range Segmented Control
-        item {
-            RegainSegmentedControl(
-                options = InsightsRange.entries,
-                selected = effectiveRange,
-                labelOf = { it.label },
-                onSelect = { r ->
-                    if (r.isPro && !vm.requirePro("${r.label} Analytics")) return@RegainSegmentedControl
-                    range = r
-                },
-            )
+        if (settings.burnoutGuardEnabled && burnout.status != BurnoutStatus.HEALTHY) {
+            item(key = "burnout") {
+                val canApply = burnout.status == BurnoutStatus.LOWER_GOAL || burnout.status == BurnoutStatus.STRETCH_GOAL
+                NoticeBar(
+                    title = burnout.headline,
+                    message = burnout.recommendation,
+                    accent = p.secondary,
+                    actionLabel = if (canApply) "Set ${burnout.suggestedGoalMinutes}m" else null,
+                    onClick = if (canApply) ({ vm.applySuggestedGoal(burnout.suggestedGoalMinutes) }) else null,
+                )
+            }
         }
 
-        // Opal-style Daily Focus Score Hero Card
-        item {
+        item(key = "today") {
             val scoreColor = when {
                 metrics.focusScore >= 75 -> p.primary
                 metrics.focusScore >= 45 -> p.warning
                 else -> p.danger
             }
             GlassCard {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Daily Focus Score", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
+                        Text("Today", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
                         Text(
                             when {
-                                metrics.focusScore >= 80 -> "Elite deep-work flow today!"
-                                metrics.focusScore >= 60 -> "Solid momentum — keep guarding attention."
-                                metrics.focusScore >= 35 -> "Warming up — knock out one focused block."
-                                else -> "Fresh slate — start a 25m Pomodoro."
+                                metrics.focusScore >= 80 -> "Excellent focus today."
+                                metrics.focusScore >= 60 -> "Good momentum. Keep going."
+                                metrics.focusScore >= 35 -> "Warming up. One more session helps."
+                                else -> "Start a session to build your score."
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = p.textSecondary,
+                            color = p.textMuted,
                         )
                     }
-                    com.regain.clone.ui.components.GoalProgressRing(
-                        progress = metrics.focusScore / 100f,
-                        size = 64.dp,
-                        strokeWidth = 7.dp,
-                        color = scoreColor,
-                        centerText = "${metrics.focusScore}",
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        GoalProgressRing(
+                            progress = metrics.focusScore / 100f,
+                            size = 58.dp,
+                            strokeWidth = 5.dp,
+                            color = scoreColor,
+                            centerText = "${metrics.focusScore}",
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text("Score", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    Stat("Focused", TimeFormatters.formatDurationShort(metrics.todayFocusMinutes), "of ${TimeFormatters.formatDurationShort(settings.dailyFocusGoalMinutes)} goal", Modifier.weight(1f))
+                    Stat("Screen time", TimeFormatters.formatDurationShort(usage.totalScreenMinutes), screenDelta, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    Stat("Distractions blocked", "${metrics.todayBlocksCount}", "today", Modifier.weight(1f))
+                    Stat("Times opened", "${usage.totalLaunches}", "apps launched today", Modifier.weight(1f))
                 }
             }
         }
 
-        // 2x2 KPI Summary
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                KpiCard("Focus Today", TimeFormatters.formatDurationShort(metrics.todayFocusMinutes), "Goal ${TimeFormatters.formatDurationShort(settings.dailyFocusGoalMinutes)}", p.primary, Modifier.weight(1f))
-                KpiCard("Screen Time", TimeFormatters.formatDurationShort(usage.totalScreenMinutes), screenDelta, p.warning, Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                KpiCard("Blocks Saved", "${metrics.todayBlocksCount}", "${metrics.todayReelsBlocked} Reels/Shorts", p.secondary, Modifier.weight(1f))
-                KpiCard("Phone Pickups", "${usage.totalLaunches}", "Best streak ${metrics.bestStreak}d", p.proGold, Modifier.weight(1f))
-            }
-        }
-
-        // Trend Chart
-        item {
+        item(key = "trend") {
             GlassCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (effectiveRange == InsightsRange.MONTH || effectiveRange == InsightsRange.ALL) "30-Day Trend" else "7-Day Focus vs Screen", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                    if (effectiveRange == InsightsRange.MONTH || effectiveRange == InsightsRange.ALL) ProBadge(unlocked = settings.isProUnlocked)
+                    Text(if (longRange) "Last 30 days" else "Last 7 days", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                    if (longRange) ProBadge(unlocked = settings.isProUnlocked)
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
+                RegainSegmentedControl(
+                    options = InsightsRange.entries,
+                    selected = effectiveRange,
+                    labelOf = { it.label },
+                    onSelect = { r ->
+                        if (r.isPro && !vm.requirePro("${r.label} Analytics")) return@RegainSegmentedControl
+                        range = r
+                    },
+                )
+                Spacer(Modifier.height(14.dp))
                 DailyTrendChart(points = trendPoints)
             }
         }
 
-        // Hourly Distribution
-        item {
+        item(key = "apps") {
             GlassCard {
-                Text("Today's Hourly Rhythm", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                Spacer(Modifier.height(12.dp))
-                HourlyBarChart(points = hourlyPoints)
-            }
-        }
-
-        // Subject Donut Breakdown
-        item {
-            GlassCard {
-                Text("Subject Breakdown", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                Spacer(Modifier.height(12.dp))
-                SubjectDonutChart(items = subjectBreakdown)
-            }
-        }
-
-        // Focus World Companion Sanctuary Card
-        item {
-            GlassCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Focus World · ${world.stageName}", style = MaterialTheme.typography.titleMedium, color = p.primary, fontWeight = FontWeight.Medium)
-                        Text(world.encouragingMessage, style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
-                    }
-                    Text("Lv ${world.stageLevel}", style = MaterialTheme.typography.titleLarge, color = p.primary, fontWeight = FontWeight.Medium)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(world.floraEmojis.joinToString(" "), fontSize = 22.sp)
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { world.stageProgress },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
-                    color = p.primary,
-                    trackColor = p.surfaceBorder,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text("${world.totalSeeds} seeds · ${world.treesGrown} trees standing · Next stage at ${world.nextStageAtSeeds}", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
-            }
-        }
-
-        // Urge & Trigger Analytics Card
-        if (urgeBreakdown.isNotEmpty()) {
-            item {
-                GlassCard {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Urge & Trigger Analytics", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        if (peakHour != null) {
-                            Text("Peak: ${"%02d:00".format(peakHour)}", style = MaterialTheme.typography.labelMedium, color = p.warning, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    urgeBreakdown.take(5).forEach { item ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(item.label, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, modifier = Modifier.weight(1f))
-                            Text("${(item.fraction * 100).toInt()}% (${item.count})", style = MaterialTheme.typography.labelMedium, color = p.primary)
-                        }
-                        LinearProgressIndicator(
-                            progress = { item.fraction.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
-                            color = if (item.label.contains("Boredom", true)) p.danger else p.secondary,
-                            trackColor = p.surfaceBorder,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Burnout Guard & Adaptive Goal Card
-        item {
-            GlassCard(borderColor = if (burnout.status == BurnoutStatus.HEALTHY) null else p.secondary.copy(alpha = 0.6f)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Burnout Guard · ${burnout.headline}", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Text(burnout.recommendation, style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                    }
-                    if (burnout.status == BurnoutStatus.LOWER_GOAL || burnout.status == BurnoutStatus.STRETCH_GOAL) {
-                        TextButton(onClick = { vm.applySuggestedGoal(burnout.suggestedGoalMinutes) }) {
-                            Text("Set ${burnout.suggestedGoalMinutes}m", color = p.primary, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 12-Week Streak Heatmap
-        item {
-            GlassCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("Focus Heatmap (12 Weeks)", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        Text("${TimeFormatters.formatDurationShort(metrics.totalFocusMinutes)} total lifetime focus", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                    }
-                    Text("🔥 ${metrics.currentStreak}d", style = MaterialTheme.typography.titleLarge, color = p.primary, fontWeight = FontWeight.Medium)
-                }
-                Spacer(Modifier.height(12.dp))
-                StreakHeatmap(days = heatmapDays)
-            }
-        }
-
-        // Top App Usage
-        item {
-            GlassCard {
-                Text("Most Used Apps Today", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                Text("Most used apps today", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                 Spacer(Modifier.height(10.dp))
-                val topApps = apps.filter { it.todayUsageMinutes > 0 }.ifEmpty { apps.take(5) }.take(6)
+                val topApps = apps.filter { it.todayUsageMinutes > 0 }.sortedByDescending { it.todayUsageMinutes }.take(4)
+                if (topApps.isEmpty()) {
+                    Text(
+                        if (perms.usageStatsGranted) "Nothing to show yet." else "Allow usage access to see this.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = p.textMuted,
+                    )
+                }
                 val maxMin = (topApps.maxOfOrNull { it.todayUsageMinutes } ?: 1).coerceAtLeast(1)
                 topApps.forEach { app ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         AppIconBadge(app.appName, vm.getAppIcon(app.packageName), size = 34.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
@@ -384,92 +297,117 @@ fun InsightsScreen(
                                 Text(TimeFormatters.formatDurationShort(app.todayUsageMinutes), style = MaterialTheme.typography.labelLarge, color = p.textSecondary)
                             }
                             Spacer(Modifier.height(4.dp))
-                            LinearProgressIndicator(
-                                progress = { (app.todayUsageMinutes.toFloat() / maxMin).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
-                                color = p.warning,
-                                trackColor = p.surfaceBorder,
-                            )
+                            Meter((app.todayUsageMinutes.toFloat() / maxMin), p.warning)
                         }
                     }
                 }
             }
         }
 
-        // Milestones & Badges (15m to 1000h)
-        item {
-            SectionHeader(
-                title = "Milestones (${milestones.count { it.unlocked }}/${milestones.size})",
-                subtitle = "Climb from First Spark to 1000-Hour Regain Legend",
-            )
-        }
-        items(milestones.chunked(2)) { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                row.forEach { badge ->
-                    GlassCard(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = 12.dp,
-                        borderColor = if (badge.unlocked) p.primary.copy(alpha = 0.65f) else null,
+        item(key = "more") {
+            GroupedSection(title = "More details") {
+                ExpandableRow(Icons.Rounded.Schedule, "Time of day", "When you focus and use your phone") {
+                    HourlyBarChart(points = hourlyPoints)
+                }
+                GroupDivider()
+                ExpandableRow(
+                    Icons.Rounded.DonutLarge,
+                    "Subjects",
+                    subjectBreakdown.firstOrNull()?.let { "Most time on ${it.name}" } ?: "No sessions in this range",
+                ) {
+                    SubjectDonutChart(items = subjectBreakdown)
+                }
+                GroupDivider()
+                ExpandableRow(
+                    Icons.Rounded.LocalFireDepartment,
+                    "Streak calendar",
+                    "${metrics.currentStreak} day streak · best ${metrics.bestStreak}",
+                ) {
+                    Text(
+                        "${TimeFormatters.formatDurationShort(metrics.totalFocusMinutes)} focused in total · last 12 weeks",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = p.textMuted,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    StreakHeatmap(days = heatmapDays)
+                }
+                GroupDivider()
+                ExpandableRow(Icons.Rounded.Park, "Focus World", "${world.stageName} · level ${world.stageLevel}") {
+                    Text(world.encouragingMessage, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+                    Spacer(Modifier.height(8.dp))
+                    Text(world.floraEmojis.joinToString(" "), fontSize = 22.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Meter(world.stageProgress, p.primary)
+                    Spacer(Modifier.height(4.dp))
+                    Text("${world.totalSeeds} seeds · ${world.treesGrown} trees · next stage at ${world.nextStageAtSeeds}", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
+                }
+                if (urgeBreakdown.isNotEmpty()) {
+                    GroupDivider()
+                    ExpandableRow(
+                        Icons.Rounded.Psychology,
+                        "What pulls you in",
+                        peakHour?.let { "Hardest around ${"%02d:00".format(it)}" } ?: "Why you reached for blocked apps",
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(badge.emoji, fontSize = 24.sp)
-                            Spacer(Modifier.width(8.dp))
+                        urgeBreakdown.take(5).forEach { item ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.label, style = MaterialTheme.typography.bodyMedium, color = p.textSecondary, modifier = Modifier.weight(1f))
+                                Text("${(item.fraction * 100).toInt()}% (${item.count})", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                            }
+                            Meter(item.fraction, if (item.label.contains("Boredom", true)) p.danger else p.secondary)
+                        }
+                    }
+                }
+                GroupDivider()
+                ExpandableRow(
+                    Icons.Rounded.EmojiEvents,
+                    "Badges",
+                    "${milestones.count { it.unlocked }} of ${milestones.size} earned",
+                ) {
+                    milestones.forEach { badge ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(badge.emoji, fontSize = 22.sp)
+                            Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(badge.title, style = MaterialTheme.typography.titleMedium, color = if (badge.unlocked) p.primary else p.textPrimary)
-                                Text(badge.subtitle, style = MaterialTheme.typography.labelSmall, color = p.textMuted)
+                                Text(badge.subtitle, style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                                Spacer(Modifier.height(4.dp))
+                                Meter(badge.current.toFloat() / badge.target.coerceAtLeast(1), if (badge.unlocked) p.primary else p.secondary)
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { (badge.current.toFloat() / badge.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
-                            color = if (badge.unlocked) p.primary else p.secondary,
-                            trackColor = p.surfaceBorder,
-                        )
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-
-        // Session History Log
-        item {
-            SectionHeader(title = "Recent Focus Sessions", subtitle = "${filteredSessions.size} sessions in selected range")
-        }
-        items(filteredSessions.take(20), key = { it.id }) { s ->
-            GlassCard(contentPadding = 12.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${s.subjectName}${if (s.tag.isNotBlank()) " · ${s.tag}" else ""}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = p.textPrimary,
-                        )
-                        Text(
-                            "${TimeFormatters.formatDateTime(s.startedAtMillis)} · ${s.mode} · ${s.protectionMode}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = p.textMuted,
-                        )
-                        if (s.note.isNotBlank()) {
-                            Text("“${s.note}”", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            TimeFormatters.formatDurationShort(s.durationSeconds / 60),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = p.primary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        if (s.rating > 0) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Star, null, tint = p.proGold, modifier = Modifier.size(12.dp))
-                                Text("${s.rating}", style = MaterialTheme.typography.labelSmall, color = p.proGold)
+                GroupDivider()
+                ExpandableRow(
+                    Icons.Rounded.History,
+                    "Session history",
+                    if (filteredSessions.size == 1) "1 session in this range" else "${filteredSessions.size} sessions in this range",
+                ) {
+                    filteredSessions.take(20).forEach { s ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "${s.subjectName}${if (s.tag.isNotBlank()) " · ${s.tag}" else ""}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = p.textPrimary,
+                                )
+                                Text(TimeFormatters.formatDateTime(s.startedAtMillis), style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                                if (s.note.isNotBlank()) {
+                                    Text("“${s.note}”", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(TimeFormatters.formatDurationShort(s.durationSeconds / 60), style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                                if (s.rating > 0) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.Star, null, tint = p.proGold, modifier = Modifier.size(12.dp))
+                                        Text("${s.rating}", style = MaterialTheme.typography.labelSmall, color = p.proGold)
+                                    }
+                                }
+                            }
+                            IconButton(onClick = { vm.deleteSession(s) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Delete session", tint = p.textMuted, modifier = Modifier.size(16.dp))
                             }
                         }
-                    }
-                    IconButton(onClick = { vm.deleteSession(s) }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.Delete, null, tint = p.textMuted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -478,13 +416,24 @@ fun InsightsScreen(
 }
 
 @Composable
-private fun KpiCard(title: String, value: String, subtitle: String, accent: Color, modifier: Modifier = Modifier) {
+private fun Stat(label: String, value: String, note: String, modifier: Modifier = Modifier) {
     val p = RegainColors.palette
-    GlassCard(modifier = modifier, contentPadding = 14.dp) {
-        Text(title, style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-        Spacer(Modifier.height(4.dp))
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = accent, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(2.dp))
-        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = p.textSecondary, textAlign = TextAlign.Start)
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = p.textPrimary)
+        Text(note, style = MaterialTheme.typography.labelSmall, color = p.textMuted)
     }
+}
+
+@Composable
+private fun Meter(fraction: Float, color: Color) {
+    val p = RegainColors.palette
+    LinearProgressIndicator(
+        progress = { fraction.coerceIn(0f, 1f) },
+        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+        color = color,
+        trackColor = p.surfaceBorder,
+        drawStopIndicator = {},
+        gapSize = 0.dp,
+    )
 }
