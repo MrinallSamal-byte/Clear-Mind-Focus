@@ -92,8 +92,8 @@ class RegainRepository(
         if (existingBlocks.isEmpty()) {
             val now = System.currentTimeMillis()
             listOf(
-                BlockEventEntity(packageName = "com.instagram.android", targetLabel = "Instagram Reels", reason = BlockReason.REELS_SHORTS.name, timestampMillis = now - 35 * 60_000L, estimatedSecondsSaved = 420),
-                BlockEventEntity(packageName = "com.google.android.youtube", targetLabel = "YouTube Shorts", reason = BlockReason.REELS_SHORTS.name, timestampMillis = now - 95 * 60_000L, estimatedSecondsSaved = 360),
+                BlockEventEntity(packageName = "com.instagram.android", targetLabel = "Instagram", reason = BlockReason.FOCUS_SESSION.name, timestampMillis = now - 35 * 60_000L, estimatedSecondsSaved = 420),
+                BlockEventEntity(packageName = "com.google.android.youtube", targetLabel = "YouTube", reason = BlockReason.FOCUS_SESSION.name, timestampMillis = now - 95 * 60_000L, estimatedSecondsSaved = 360),
                 BlockEventEntity(packageName = "com.instagram.android", targetLabel = "Instagram", reason = BlockReason.FOCUS_SESSION.name, timestampMillis = now - 140 * 60_000L, estimatedSecondsSaved = 300),
             ).forEach { db.blockEventDao().insert(it) }
         }

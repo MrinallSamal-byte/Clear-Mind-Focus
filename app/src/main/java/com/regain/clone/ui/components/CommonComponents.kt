@@ -109,7 +109,10 @@ fun ProBadge(
     unlocked: Boolean = true,
     label: String = "PRO",
     onClick: (() -> Unit)? = null,
+    showWhenUnlocked: Boolean = false,
 ) {
+    // A "PRO" tag on something you already have is only noise; the lock is the useful case.
+    if (unlocked && !showWhenUnlocked) return
     val p = RegainColors.palette
     val fg = if (unlocked) p.proGold else p.textMuted
     Row(

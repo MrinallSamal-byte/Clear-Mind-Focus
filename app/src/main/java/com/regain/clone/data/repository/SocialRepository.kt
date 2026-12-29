@@ -162,6 +162,12 @@ class SocialRepository(
         }
         if (existingChallenges.isEmpty()) {
             socialDao.upsertChallenges(defaultChallenges())
+        } else {
+            // Installs from before short-video blocking was removed still hold its old wording.
+            existingChallenges.firstOrNull { it.id == "c_reels" && it.title == "7-Day Zero Reels" }?.let { saved ->
+                val current = defaultChallenges().first { it.id == saved.id }
+                socialDao.upsertChallenge(saved.copy(title = current.title, description = current.description))
+            }
         }
     }
 
@@ -186,7 +192,7 @@ class SocialRepository(
         )
 
         fun defaultChallenges(): List<ChallengeEntity> = listOf(
-            ChallengeEntity("c_reels", "7-Day Zero Reels", "Block 25 Shorts/Reels/distractions this week", "✂️", "BLOCKS_SAVED", 25, 250, true, 5),
+            ChallengeEntity("c_reels", "7-Day Clean Week", "Block 25 distractions this week", "✂️", "BLOCKS_SAVED", 25, 250, true, 5),
             ChallengeEntity("c_sprint", "20h Exam Sprint", "Accumulate 1200 focused minutes this week", "🏆", "FOCUS_MINUTES", 1200, 400, true, 6),
             ChallengeEntity("c_streak", "Unbreakable Week", "Hold a 7-day focus streak", "🔥", "STREAK_DAYS", 7, 300, true, 7),
             ChallengeEntity("c_strict", "Iron Will Mode", "Complete 5 Strict Mode sessions", "🔒", "STRICT_SESSIONS", 5, 350, false, 7),

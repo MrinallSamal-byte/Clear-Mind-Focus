@@ -86,7 +86,6 @@ class StatsCalculatorTest {
         assertTrue(badges.first { it.id == "m_15m" }.unlocked)
         assertTrue(badges.first { it.id == "m_1h" }.unlocked)
         assertTrue(badges.first { it.id == "m_s7" }.unlocked)
-        assertTrue(badges.first { it.id == "m_reels" }.unlocked)
         assertFalse(badges.first { it.id == "m_5h" }.unlocked)
     }
 

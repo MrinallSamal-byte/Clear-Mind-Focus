@@ -3,6 +3,7 @@ package com.regain.clone.ui.screens.blocks
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,18 +54,23 @@ import com.regain.clone.data.db.AppRuleEntity
 import com.regain.clone.data.db.BlockedNotificationEntity
 import com.regain.clone.data.db.ScheduleEntity
 import com.regain.clone.data.model.InstalledAppInfo
+import com.regain.clone.ui.components.ChoiceChip
 import com.regain.clone.ui.components.ProBadge
+import com.regain.clone.ui.components.RegainSwitch
 import com.regain.clone.ui.components.RegainSlider
 import com.regain.clone.ui.theme.RegainColors
 import com.regain.clone.util.TimeFormatters
 import java.util.UUID
 
+/** Everything that can be done to one app, each choice saying in plain words what will happen. */
 @Composable
 fun AppRuleEditorDialog(
     app: InstalledAppInfo,
     initial: AppRuleEntity,
     groups: List<AppGroupEntity>,
     isPro: Boolean,
+    canBlock: Boolean,
+    pauseEnabled: Boolean,
     onSave: (AppRuleEntity) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -80,126 +86,99 @@ fun AppRuleEditorDialog(
     var appTag by remember { mutableStateOf(initial.appClassification) }
     var sessionAllowance by remember { mutableIntStateOf(initial.sessionAllowanceMinutes) }
     var sessionCooldown by remember { mutableIntStateOf(initial.sessionCooldownMinutes) }
+    // Opens by itself when one of the hidden rules is already in force.
+    var more by remember { mutableStateOf(initial.dailyOpenLimit > 0 || initial.sessionAllowanceMinutes > 0 || initial.strictLock) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(24.dp), color = p.surface) {
-            Column(
-                modifier = Modifier.padding(20.dp).heightIn(max = 600.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).heightIn(max = 640.dp)) {
                 Text(app.appName, style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                Text("${TimeFormatters.formatDurationShort(app.todayUsageMinutes)} used today · ${app.todayLaunches} opens", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                Text("Classification (feeds Focus Score)", style = MaterialTheme.typography.labelLarge, color = p.textSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("DISTRACTING" to "Distracting", "NEUTRAL" to "Neutral", "PRODUCTIVE" to "Productive").forEach { (key, lbl) ->
-                        val picked = appTag == key
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (picked) {
-                                        when (key) {
-                                            "PRODUCTIVE" -> p.primaryDim
-                                            "DISTRACTING" -> p.danger.copy(alpha = 0.22f)
-                                            else -> p.surfaceElevated
-                                        }
-                                    } else p.surfaceElevated,
-                                )
-                                .border(1.dp, if (picked) p.primary else p.surfaceBorder, RoundedCornerShape(50))
-                                .clickable { appTag = key }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
+                Text(
+                    "Today: ${TimeFormatters.formatDurationShort(app.todayUsageMinutes)}, opened ${app.todayLaunches} times",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = p.textMuted,
+                )
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    if (!canBlock) {
+                        Text(
+                            "Nothing is blocked yet. Close this and tap Turn on.",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = p.warning,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+
+                    EditorHeading("Block this app")
+                    RuleSwitch("All the time", "It won't open. You can still ask for a 3-minute break.", blockedAlways) {
+                        blockedAlways = it
+                    }
+                    RuleSwitch("While I focus", "Blocked while a timer runs in Focus or Strict mode, and at bedtime.", blockFocus) {
+                        blockFocus = it
+                    }
+                    RuleSwitch(
+                        "After a daily time limit",
+                        "Once you've used it this long, it's blocked until tomorrow.",
+                        dailyLimit > 0,
+                        details = { AmountSlider("${dailyLimit}m a day", dailyLimit, 5..240, 5) { dailyLimit = it } },
+                    ) { dailyLimit = if (it) 30 else 0 }
+                    RuleSwitch(
+                        "Pause before it opens",
+                        if (pauseEnabled) "A short countdown, then you may use it for 3 minutes."
+                        else "Switched off for all apps under Strict, Slow me down.",
+                        mindfulPause,
+                    ) { mindfulPause = it }
+
+                    TextButton(onClick = { more = !more }, modifier = Modifier.padding(top = 6.dp)) {
+                        Text(if (more) "Fewer options" else "More options", color = p.primary)
+                    }
+                    if (more) {
+                        RuleSwitch(
+                            "Limit how often I open it",
+                            "After this many opens in a day, it's blocked until tomorrow.",
+                            openLimit > 0,
+                            details = { AmountSlider("$openLimit opens a day", openLimit, 1..40, 1) { openLimit = it } },
+                        ) { openLimit = if (it) 10 else 0 }
+                        RuleSwitch(
+                            "Make me rest between visits",
+                            "After a while in the app, it locks for a few minutes.",
+                            sessionAllowance > 0,
+                            details = {
+                                AmountSlider("Use it for ${sessionAllowance}m", sessionAllowance, 5..60, 5) { sessionAllowance = it }
+                                val rest = sessionCooldown.coerceAtLeast(5)
+                                AmountSlider("Then locked for ${rest}m", rest, 5..60, 5) { sessionCooldown = it }
+                            },
                         ) {
-                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = if (picked) p.textPrimary else p.textMuted)
+                            sessionAllowance = if (it) 15 else 0
+                            if (it) sessionCooldown = sessionCooldown.coerceAtLeast(5)
                         }
-                    }
-                }
-                ToggleLine("Block Always (Hard Lock)", blockedAlways) { blockedAlways = it }
-                ToggleLine("Block During Focus Sessions", blockFocus) { blockFocus = it }
-                ToggleLine("Mindful Breathing Pause", mindfulPause) { mindfulPause = it }
-                ToggleLine("Mute Notifications", muteNotifs) { muteNotifs = it }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.weight(1f)) {
-                        ToggleLine("Strict Lock on Rule", strictLock) { strictLock = it }
-                    }
-                    ProBadge(unlocked = isPro)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Daily Time Limit", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                    Text(if (dailyLimit == 0) "Unlimited" else "${dailyLimit}m", style = MaterialTheme.typography.labelLarge, color = p.primary)
-                }
-                RegainSlider(
-                    value = dailyLimit.toFloat(),
-                    onValueChange = { dailyLimit = (it.toInt() / 5) * 5 },
-                    valueRange = 0f..240f,
-                    accentColor = p.primary,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Daily Open Cap", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                    Text(if (openLimit == 0) "Unlimited" else "$openLimit opens", style = MaterialTheme.typography.labelLarge, color = p.primary)
-                }
-                RegainSlider(
-                    value = openLimit.toFloat(),
-                    onValueChange = { openLimit = it.toInt() },
-                    valueRange = 0f..40f,
-                    accentColor = p.primary,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Paced Session Cap", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                    Text(if (sessionAllowance == 0) "Off" else "${sessionAllowance}m use", style = MaterialTheme.typography.labelLarge, color = p.secondary)
-                }
-                RegainSlider(
-                    value = sessionAllowance.toFloat(),
-                    onValueChange = { sessionAllowance = (it.toInt() / 5) * 5 },
-                    valueRange = 0f..60f,
-                    accentColor = p.secondary,
-                )
-                if (sessionAllowance > 0) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Rest Cooldown After", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                        Text("${sessionCooldown.coerceAtLeast(5)}m rest", style = MaterialTheme.typography.labelLarge, color = p.warning)
-                    }
-                    RegainSlider(
-                        value = sessionCooldown.coerceAtLeast(5).toFloat(),
-                        onValueChange = { sessionCooldown = (it.toInt() / 5) * 5 },
-                        valueRange = 5f..60f,
-                        accentColor = p.warning,
-                    )
-                }
-                if (groups.isNotEmpty()) {
-                    Text("App Group", style = MaterialTheme.typography.labelLarge, color = p.textSecondary)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (selectedGroupId == null) p.primaryDim else p.surfaceElevated)
-                                    .clickable { selectedGroupId = null }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                            ) {
-                                Text("None", style = MaterialTheme.typography.labelSmall, color = if (selectedGroupId == null) p.primary else p.textMuted)
-                            }
+                        RuleSwitch(
+                            "Hide its notifications",
+                            "While you focus or during a schedule. Only if it is also blocked or time-limited above.",
+                            muteNotifs,
+                        ) { muteNotifs = it }
+                        RuleSwitch(
+                            if (isPro) "No breaks" else "No breaks (Pro)",
+                            "Removes the 3-minute break when it's blocked all the time or by a daily limit.",
+                            strictLock,
+                        ) { strictLock = it }
+
+                        if (groups.isNotEmpty()) {
+                            EditorHeading("Share a time limit")
+                            EditorNote("Apps in a group use up one daily time together.")
+                            GroupChips(groups, selectedGroupId) { selectedGroupId = it }
                         }
-                        items(groups, key = { it.id }) { grp ->
-                            val picked = selectedGroupId == grp.id
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (picked) p.primaryDim else p.surfaceElevated)
-                                    .clickable { selectedGroupId = grp.id }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                            ) {
-                                Text(
-                                    "${grp.emoji} ${grp.name}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (picked) p.primary else p.textMuted,
-                                )
+
+                        EditorHeading("Count it as")
+                        EditorNote("Only changes your focus score. It blocks nothing.")
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("DISTRACTING" to "Distracting", "NEUTRAL" to "Neutral", "PRODUCTIVE" to "Productive").forEach { (key, lbl) ->
+                                ChoiceChip(lbl, appTag == key) { appTag = key }
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text("Cancel", color = p.textMuted) }
                     Button(
                         onClick = {
@@ -221,11 +200,74 @@ fun AppRuleEditorDialog(
                             )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
-                    ) { Text("Save Rule") }
+                    ) { Text("Save") }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun GroupChips(groups: List<AppGroupEntity>, selected: String?, onSelect: (String?) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChoiceChip("No group", selected == null) { onSelect(null) }
+        groups.forEach { grp ->
+            ChoiceChip("${grp.emoji} ${grp.name}", selected == grp.id) { onSelect(grp.id) }
+        }
+    }
+}
+
+@Composable
+private fun EditorHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = RegainColors.palette.primary,
+        modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun EditorNote(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = RegainColors.palette.textMuted,
+        modifier = Modifier.padding(bottom = 6.dp),
+    )
+}
+
+/** A switch with its meaning written under it. Any settings it needs appear only while it is on. */
+@Composable
+internal fun RuleSwitch(
+    title: String,
+    meaning: String,
+    checked: Boolean,
+    details: (@Composable () -> Unit)? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    val p = RegainColors.palette
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                Text(meaning, style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+            }
+            RegainSwitch(checked = checked, onCheckedChange = onChange)
+        }
+        if (checked) details?.invoke()
+    }
+}
+
+@Composable
+private fun AmountSlider(label: String, value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) {
+    val p = RegainColors.palette
+    Text(label, style = MaterialTheme.typography.labelLarge, color = p.primary, modifier = Modifier.padding(top = 6.dp))
+    RegainSlider(
+        value = value.toFloat(),
+        onValueChange = { onChange(((it.toInt() / step) * step).coerceIn(range.first, range.last)) },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+    )
 }
 
 @Composable
@@ -247,10 +289,11 @@ fun CreateAppGroupDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(max = 560.dp), shape = RoundedCornerShape(24.dp), color = p.surface) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Create App Group", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Group name (e.g. Games)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("New app group", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
+                Text("These apps share one daily time, and are blocked while you focus.", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name, e.g. Games") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Shared Daily Budget", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
+                    Text("Time a day, all together", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
                     Text("${budget}m", style = MaterialTheme.typography.labelLarge, color = p.primary)
                 }
                 RegainSlider(value = budget.toFloat(), onValueChange = { budget = (it.toInt() / 5) * 5 }, valueRange = 10f..240f)
@@ -298,7 +341,7 @@ fun CreateAppGroupDialog(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
-                    ) { Text("Save Group") }
+                    ) { Text("Save") }
                 }
             }
         }
@@ -321,8 +364,7 @@ fun ScheduleEditorDialog(
     var days by remember { mutableStateOf(initial?.daysOfWeek ?: setOf(1, 2, 3, 4, 5)) }
     var isStrict by remember { mutableStateOf(initial?.isStrictMode ?: false) }
     var muteNotifs by remember { mutableStateOf(initial?.muteNotifications ?: true) }
-    var lockReels by remember { mutableStateOf(initial?.lockReelsShorts ?: true) }
-    var locationLabel by remember { mutableStateOf(initial?.locationLabel ?: "") }
+    var groupId by remember { mutableStateOf(if (initial == null) groups.firstOrNull()?.id else initial.groupId) }
     var wifiSsid by remember { mutableStateOf(initial?.wifiSsid ?: "") }
 
     val dayLabels = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S")
@@ -333,8 +375,8 @@ fun ScheduleEditorDialog(
                 modifier = Modifier.padding(20.dp).heightIn(max = 600.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(if (initial == null) "New Smart Schedule" else "Edit Schedule", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Schedule Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(if (initial == null) "New schedule" else "Edit schedule", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name, e.g. Study time") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Start: ${TimeFormatters.formatMinuteOfDay(startSlot * 30)}", color = p.primary)
                     Text("End: ${TimeFormatters.formatMinuteOfDay(endSlot * 30)}", color = p.secondary)
@@ -355,20 +397,22 @@ fun ScheduleEditorDialog(
                         }
                     }
                 }
-                ToggleLine("Strict Mode Lock (Pro)", isStrict) { isStrict = it }
-                ToggleLine("Mute Notifications", muteNotifs) { muteNotifs = it }
-                ToggleLine("Lock Reels & Shorts", lockReels) { lockReels = it }
-                OutlinedTextField(
-                    value = locationLabel,
-                    onValueChange = { locationLabel = it },
-                    label = { Text("Optional location label (e.g. Library, Campus)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Text("Which apps it blocks", style = MaterialTheme.typography.labelLarge, color = p.textSecondary)
+                if (groups.isEmpty()) {
+                    Text("Make an app group first, under Apps.", style = MaterialTheme.typography.labelMedium, color = p.warning)
+                } else {
+                    GroupChips(groups, groupId) { groupId = it }
+                }
+                val extraApps = initial?.packages?.size ?: 0
+                if (extraApps > 0) {
+                    Text("Plus $extraApps apps saved with this schedule.", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                }
+                ToggleLine("No breaks while it runs (Pro)", isStrict) { isStrict = it }
+                ToggleLine("Hide notifications", muteNotifs) { muteNotifs = it }
                 OutlinedTextField(
                     value = wifiSsid,
                     onValueChange = { wifiSsid = it },
-                    label = { Text("Optional Wi-Fi SSID auto-trigger (e.g. CampusWiFi)") },
+                    label = { Text("Also start on this Wi-Fi (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -389,7 +433,6 @@ fun ScheduleEditorDialog(
                                             startMinuteOfDay = startSlot * 30,
                                             endMinuteOfDay = endSlot * 30,
                                             daysOfWeekCsv = days.sorted().joinToString(","),
-                                            groupId = groups.firstOrNull()?.id,
                                         )).copy(
                                             name = name.trim(),
                                             startMinuteOfDay = startSlot * 30,
@@ -397,9 +440,7 @@ fun ScheduleEditorDialog(
                                             daysOfWeekCsv = days.sorted().joinToString(","),
                                             isStrictMode = isStrict,
                                             muteNotifications = muteNotifs,
-                                            lockReelsShorts = lockReels,
-                                            locationLabel = locationLabel.trim(),
-                                            locationRadiusMeters = if (locationLabel.isNotBlank()) 150 else 0,
+                                            groupId = groupId,
                                             wifiSsid = wifiSsid.trim(),
                                         ),
                                     )

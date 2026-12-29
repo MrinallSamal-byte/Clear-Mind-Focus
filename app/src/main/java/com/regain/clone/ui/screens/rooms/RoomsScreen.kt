@@ -1,7 +1,11 @@
 package com.regain.clone.ui.screens.rooms
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import com.regain.clone.ui.components.ChoiceChip
+import com.regain.clone.ui.components.GroupDivider
+import com.regain.clone.ui.components.GroupedSection
+import com.regain.clone.ui.components.NavRow
+import com.regain.clone.ui.components.ScreenHeader
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -34,9 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,7 +64,6 @@ import com.regain.clone.data.engine.StatsCalculator
 import com.regain.clone.data.model.LeagueTier
 import com.regain.clone.ui.components.GlassCard
 import com.regain.clone.ui.components.ProBadge
-import com.regain.clone.ui.components.RegainPrimaryButton
 import com.regain.clone.ui.components.RegainSegmentedControl
 import com.regain.clone.ui.components.RegainSlider
 import com.regain.clone.ui.components.SectionHeader
@@ -123,18 +123,8 @@ fun RoomsScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("Focus Rooms", style = MaterialTheme.typography.headlineLarge, color = p.textPrimary)
-                    Text("Multiplayer study rooms · offline-first local mode", style = MaterialTheme.typography.bodyMedium, color = p.textMuted)
-                }
-                StatusPill("$totalActiveGlobally live", p.primary)
-            }
+        item(key = "header") {
+            ScreenHeader("Rooms", "Study together · saved on this phone")
         }
 
         // Animated Sub-tab Segmented Control
@@ -149,58 +139,35 @@ fun RoomsScreen(
 
         when (subTab) {
             RoomsTab.ROOMS -> {
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = { showCreateRoom = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = p.primary, contentColor = p.onPrimary),
-                        ) {
-                            Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Create Room", fontWeight = FontWeight.Medium)
-                        }
-                        OutlinedButton(
-                            onClick = { showJoinByCode = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(Icons.Rounded.Key, null, modifier = Modifier.size(16.dp), tint = p.secondary)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Join Code", color = p.secondary)
-                        }
-                    }
-                }
-
-                items(rooms, key = { it.id }) { room ->
-                    GlassCard(
-                        borderColor = if (room.isJoined) p.primary.copy(alpha = 0.55f) else null,
-                        onClick = { activeRoom = room },
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(room.emoji, fontSize = 30.sp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item(key = "rooms") {
+                    GroupedSection {
+                        rooms.forEach { room ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { activeRoom = room }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(room.emoji, fontSize = 26.sp)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
                                     Text(room.name, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                                    if (room.isStrict) StatusPill("STRICT", p.proGold)
+                                    Text(
+                                        "${room.activeNowCount} focusing now" + if (room.isStrict) " · Strict" else "",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = p.textMuted,
+                                    )
                                 }
-                                Text(
-                                    "${room.modeLabel} · ${room.category} · Code ${room.inviteCode}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = p.textMuted,
-                                )
-                                Text(
-                                    "🟢 ${room.activeNowCount} focusing · ${room.memberCount} members",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = p.primary,
-                                )
+                                TextButton(onClick = { vm.toggleJoinRoom(room) }) {
+                                    Text(if (room.isJoined) "Joined" else "Join", color = if (room.isJoined) p.textMuted else p.primary)
+                                }
                             }
-                            TextButton(onClick = { vm.toggleJoinRoom(room) }) {
-                                Text(if (room.isJoined) "Joined" else "Join", color = if (room.isJoined) p.primary else p.textSecondary)
-                            }
+                            GroupDivider()
                         }
+                        NavRow(Icons.Rounded.Add, "Create a room") { showCreateRoom = true }
+                        GroupDivider()
+                        NavRow(Icons.Rounded.Key, "Join with a code") { showJoinByCode = true }
                     }
                 }
             }
@@ -220,16 +187,7 @@ fun RoomsScreen(
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("Today", "Week", "All Time").forEach { period ->
-                            val selected = lbPeriod == period
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (selected) p.primary else p.surfaceElevated)
-                                    .clickable { lbPeriod = period }
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                            ) {
-                                Text(period, color = if (selected) p.onPrimary else p.textSecondary, style = MaterialTheme.typography.labelLarge)
-                            }
+                            ChoiceChip(period, lbPeriod == period) { lbPeriod = period }
                         }
                     }
                 }

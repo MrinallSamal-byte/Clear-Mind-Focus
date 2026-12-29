@@ -1,9 +1,7 @@
 package com.regain.clone.ui.screens.focus
 
-import com.regain.clone.ui.components.twinkle
 import com.regain.clone.ui.components.RollingText
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,28 +15,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -58,22 +52,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.regain.clone.data.engine.BurnoutStatus
-import com.regain.clone.data.engine.RoutinePresets
 import com.regain.clone.data.model.FocusProtectionMode
 import com.regain.clone.data.model.RegaMood
 import com.regain.clone.data.model.TimerMode
 import com.regain.clone.data.model.TimerPhase
-import com.regain.clone.ui.components.GlassCard
-import com.regain.clone.ui.components.GoalProgressRing
 import com.regain.clone.ui.components.GroupDivider
 import com.regain.clone.ui.components.GroupedSection
-import com.regain.clone.ui.components.ProBadge
 import com.regain.clone.ui.components.RegaMascot
+import com.regain.clone.ui.components.ChoiceChip
+import com.regain.clone.ui.components.NavRow
+import com.regain.clone.ui.components.NoticeBar
+import com.regain.clone.data.model.MainTab
 import com.regain.clone.ui.components.RegainPrimaryButton
 import com.regain.clone.ui.components.RegainSegmentedControl
 import com.regain.clone.ui.components.RingTimerCanvas
@@ -96,10 +89,8 @@ fun FocusScreen(
     val tasks by vm.tasks.collectAsState()
     val completedSummary by vm.completedSummary.collectAsState()
     val burnout by vm.burnoutAssessment.collectAsState()
-    val world by vm.focusWorld.collectAsState()
 
     var showSoundsSheet by remember { mutableStateOf(false) }
-    var showThemeSheet by remember { mutableStateOf(false) }
     var showSubjectSheet by remember { mutableStateOf(false) }
     var showDurationSheet by remember { mutableStateOf(false) }
     var showTaskDialog by remember { mutableStateOf(false) }
@@ -118,12 +109,6 @@ fun FocusScreen(
     val goalPct = (metrics.todayFocusMinutes.toFloat() / settings.dailyFocusGoalMinutes.coerceAtLeast(15)).coerceIn(0f, 1f)
     val isStrictActive = timer.protectionMode == FocusProtectionMode.STRICT && settings.isProUnlocked && timer.isRunning
     val isBreak = timer.phase == TimerPhase.SHORT_BREAK || timer.phase == TimerPhase.LONG_BREAK
-    val scoreColor = when {
-        metrics.focusScore >= 75 -> p.primary
-        metrics.focusScore >= 45 -> p.warning
-        else -> p.danger
-    }
-
     val regaMood = when {
         isStrictActive -> RegaMood.SHIELD
         isBreak -> RegaMood.SLEEPING
@@ -156,149 +141,167 @@ fun FocusScreen(
         )
     }
 
+    val isPaused = timer.phase == TimerPhase.PAUSED
+    val isStrictMode = timer.protectionMode == FocusProtectionMode.STRICT
+
+    // Strict cannot be stopped once it runs, so it still gets a last look before starting.
+    val start = {
+        when {
+            isPaused || isBreak -> vm.startTimer()
+            isStrictMode -> showSetupSheet = true
+            else -> {
+                vm.startTimer()
+                showZenFullscreen = true
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 8.dp,
+            top = contentPadding.calculateTopPadding() + 12.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
             start = 20.dp,
             end = 20.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Top bar
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        // Who you are, how far today has got, and the streak. Details live in Insights.
+        item(key = "header") {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button) { vm.selectTab(MainTab.INSIGHTS) },
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Rounded.LocalFireDepartment, null, tint = p.warning, modifier = Modifier.size(16.dp).twinkle(p.warning))
-                    Text("${metrics.currentStreak}d", style = MaterialTheme.typography.labelLarge, color = p.textPrimary)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Score", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                    Text("${metrics.focusScore}", style = MaterialTheme.typography.labelLarge, color = scoreColor)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RegaMascot(mood = regaMood, size = 44.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when {
+                                isStrictActive -> "Strict mode is on"
+                                timer.isRunning && isBreak -> "Take a breath"
+                                timer.isRunning -> "Focusing"
+                                metrics.todayFocusMinutes >= settings.dailyFocusGoalMinutes -> "Daily goal done"
+                                settings.userName == "Focus Explorer" -> "Ready to focus?"
+                                else -> "Ready, ${settings.userName.substringBefore(' ')}?"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = p.textPrimary,
+                        )
+                        Text(
+                            "${TimeFormatters.formatDurationShort(metrics.todayFocusMinutes)} of ${TimeFormatters.formatDurationShort(settings.dailyFocusGoalMinutes)} today",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = p.textMuted,
+                        )
+                    }
+                    if (metrics.currentStreak > 0) {
+                        Icon(Icons.Rounded.LocalFireDepartment, contentDescription = "Streak", tint = p.warning, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (metrics.currentStreak == 1) "1 day" else "${metrics.currentStreak} days",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = p.textPrimary,
+                        )
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProBadge(
-                        unlocked = settings.isProUnlocked,
-                        label = if (settings.isProUnlocked) "PRO" else "UPGRADE",
-                        onClick = { vm.openPaywall() },
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { goalPct },
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
+                    color = p.primary,
+                    trackColor = p.surfaceBorder,
+                    drawStopIndicator = {},
+                    gapSize = 0.dp,
+                )
+            }
+        }
+
+        // Heads-ups only appear when there is something to say.
+        if (!timer.isRunning) {
+            if (metrics.streakAtRisk) {
+                item(key = "streak") {
+                    val nowDate = LocalDate.now()
+                    val monthKey = nowDate.year * 100 + nowDate.monthValue
+                    val availableFreezes = if (settings.streakFreezeResetMonthKey != monthKey) 2 else settings.streakFreezesRemaining
+                    NoticeBar(
+                        title = "Your streak ends tonight",
+                        message = "Focus for 5 minutes, or use a freeze ($availableFreezes left).",
+                        accent = p.warning,
+                        actionLabel = "Freeze",
+                        onClick = { vm.useStreakFreezeForToday() },
                     )
-                    IconButton(
-                        onClick = { showThemeSheet = true },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(Icons.Rounded.Palette, contentDescription = "Themes", tint = p.textSecondary, modifier = Modifier.size(20.dp))
-                    }
                 }
+            }
+            if (settings.burnoutGuardEnabled && burnout.status != BurnoutStatus.HEALTHY) {
+                item(key = "burnout") {
+                    val canApply = burnout.status == BurnoutStatus.LOWER_GOAL || burnout.status == BurnoutStatus.STRETCH_GOAL
+                    NoticeBar(
+                        title = burnout.headline,
+                        message = burnout.recommendation,
+                        accent = p.secondary,
+                        actionLabel = if (canApply) "Apply" else null,
+                        onClick = if (canApply) ({ vm.applySuggestedGoal(burnout.suggestedGoalMinutes) }) else null,
+                    )
+                }
+            }
+            if (settings.targetExamName.isNotBlank() && settings.targetExamEpochDay > 0L) {
+                item(key = "exam") {
+                    val daysLeft = (settings.targetExamEpochDay - LocalDate.now().toEpochDay()).coerceAtLeast(0)
+                    NoticeBar(
+                        title = settings.targetExamName,
+                        message = "",
+                        accent = p.secondary,
+                        actionLabel = if (daysLeft == 0L) "Today" else "$daysLeft days left",
+                        onClick = { showExamDialog = true },
+                    )
+                }
+            }
+            item(key = "mode") {
+                RegainSegmentedControl(
+                    options = TimerMode.entries,
+                    selected = timer.mode,
+                    labelOf = { it.label },
+                    onSelect = { vm.selectTimerMode(it) },
+                )
             }
         }
 
-        // Streak-at-Risk Safeguard Banner
-        if (metrics.streakAtRisk) {
-            item {
-                val nowDate = LocalDate.now()
-                val monthKey = nowDate.year * 100 + nowDate.monthValue
-                val availableFreezes = if (settings.streakFreezeResetMonthKey != monthKey) 2 else settings.streakFreezesRemaining
-                GlassCard(
-                    contentPadding = 14.dp,
-                    backgroundColor = p.warning.copy(alpha = 0.08f),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Streak at risk (${metrics.currentStreak}d)", style = MaterialTheme.typography.titleMedium, color = p.warning, fontWeight = FontWeight.Medium)
-                            Text("Focus 5m tonight or spend a freeze ($availableFreezes left).", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
-                        }
-                        TextButton(onClick = { vm.useStreakFreezeForToday() }) {
-                            Text("Freeze", color = p.secondary, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Mode Segmented Control (Timer | Pomodoro | Stopwatch)
-        item {
-            RegainSegmentedControl(
-                options = TimerMode.entries,
-                selected = timer.mode,
-                labelOf = { it.label },
-                onSelect = { vm.selectTimerMode(it) },
-                enabled = !timer.isRunning,
-            )
-        }
-
-        // Hero Chronometer Section
-        item {
+        // The timer: what you're working on, the clock, and how long.
+        item(key = "timer") {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Subject & Config pill row
                 val activeSubject = subjects.firstOrNull { it.id == timer.subjectId }
                 val subjColor = Color(activeSubject?.colorHex ?: 0xFF22E58B)
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(role = Role.Button) { showSubjectSheet = true }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .border(1.dp, p.surfaceBorder, RoundedCornerShape(50))
-                            .clickable { showSubjectSheet = true }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(subjColor))
-                        Spacer(Modifier.width(7.dp))
-                        Text(timer.subjectName, style = MaterialTheme.typography.labelLarge, color = p.textPrimary)
-                        if (timer.tag.isNotBlank()) {
-                            Text(" · ${timer.tag}", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                        }
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(subjColor))
+                    Spacer(Modifier.width(8.dp))
+                    Text(timer.subjectName, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+                    if (timer.tag.isNotBlank()) {
+                        Text(" · ${timer.tag}", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
                     }
-                    if (timer.mode != TimerMode.STOPWATCH && !timer.isRunning) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .border(1.dp, p.surfaceBorder, RoundedCornerShape(50))
-                                .clickable { showDurationSheet = true }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.Tune, null, tint = p.textSecondary, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Setup", style = MaterialTheme.typography.labelLarge, color = p.textSecondary)
-                        }
-                    }
+                    Spacer(Modifier.width(2.dp))
+                    Icon(Icons.Rounded.ExpandMore, contentDescription = "Change subject", tint = p.textMuted, modifier = Modifier.size(18.dp))
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
 
                 RingTimerCanvas(
                     progress = ringProgress,
-                    isStrict = timer.protectionMode == FocusProtectionMode.STRICT,
+                    isStrict = isStrictMode,
                     isBreak = isBreak,
                     size = 264.dp,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        StatusPill(
-                            text = when {
-                                isStrictActive -> "Strict lock"
-                                timer.phase == TimerPhase.PAUSED -> "Paused"
-                                isBreak -> timer.phase.label
-                                timer.isRunning -> "Deep focus"
-                                else -> timer.mode.label
-                            },
-                            color = when {
-                                isStrictActive -> p.proGold
-                                isBreak -> p.secondary
-                                timer.isRunning -> p.primary
-                                else -> p.textMuted
-                            },
-                        )
-                        Spacer(Modifier.height(10.dp))
                         RollingText(
                             text = TimeFormatters.formatClock(displaySeconds),
                             style = MaterialTheme.typography.displayLarge.copy(
@@ -308,45 +311,43 @@ fun FocusScreen(
                             ),
                             color = p.textPrimary,
                         )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = when {
-                                timer.mode == TimerMode.POMODORO -> "Round ${timer.completedPomodoros + 1} · ${settings.pomodoroShortBreakMinutes}m break"
-                                timer.mode == TimerMode.STOPWATCH && timer.lapSeconds.isNotEmpty() -> "Lap ${TimeFormatters.formatClock(timer.lapSeconds.first())}"
-                                else -> "${metrics.todayBlocksCount} distractions blocked"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = p.textMuted,
-                        )
+                        val status = when {
+                            isStrictActive -> "Strict lock"
+                            isPaused -> "Paused"
+                            isBreak -> timer.phase.label
+                            timer.mode == TimerMode.POMODORO -> "Round ${timer.completedPomodoros + 1} · ${settings.pomodoroShortBreakMinutes}m break"
+                            timer.mode == TimerMode.STOPWATCH && timer.lapSeconds.isNotEmpty() -> "Lap ${TimeFormatters.formatClock(timer.lapSeconds.first())}"
+                            else -> ""
+                        }
+                        if (status.isNotEmpty()) {
+                            Text(
+                                status,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isStrictActive) p.proGold else p.textMuted,
+                            )
+                        }
                     }
                 }
 
                 if (!timer.isRunning && timer.mode != TimerMode.STOPWATCH) {
-                    Spacer(Modifier.height(20.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(listOf(15, 25, 45, 50, 60, 90, 120)) { mins ->
-                            val selected = timer.totalSeconds == mins * 60
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (selected) p.primaryDim else Color.Transparent)
-                                    .clickable { vm.setTimerDurationMinutes(mins) }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                            ) {
-                                Text(
-                                    "${mins}m",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                    color = if (selected) p.primary else p.textMuted,
-                                )
-                            }
+                    Spacer(Modifier.height(16.dp))
+                    val quickMinutes = listOf(15, 25, 45, 60, 90)
+                    val isCustom = quickMinutes.none { timer.totalSeconds == it * 60 }
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        quickMinutes.forEach { mins ->
+                            ChoiceChip("${mins}m", timer.totalSeconds == mins * 60) { vm.setTimerDurationMinutes(mins) }
                         }
+                        ChoiceChip(if (isCustom) "${timer.totalSeconds / 60}m" else "Other", isCustom) { showDurationSheet = true }
                     }
                 }
             }
         }
 
         // Primary CTA Row
-        item {
+        item(key = "actions") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -355,16 +356,14 @@ fun FocusScreen(
                 if (!timer.isRunning) {
                     RegainPrimaryButton(
                         text = when {
-                            timer.phase == TimerPhase.PAUSED -> "Resume Session"
-                            isBreak -> "Start Break"
-                            timer.protectionMode == FocusProtectionMode.STRICT -> "Lock & Start Focus"
-                            else -> "Start Focus"
+                            timer.phase == TimerPhase.PAUSED -> "Resume"
+                            isBreak -> "Start break"
+                            timer.protectionMode == FocusProtectionMode.STRICT -> "Lock & start"
+                            else -> "Start focus"
                         },
                         leadingIcon = if (timer.protectionMode == FocusProtectionMode.STRICT) Icons.Rounded.Lock else Icons.Rounded.PlayArrow,
                         accentStart = if (timer.protectionMode == FocusProtectionMode.STRICT) p.proGold else p.primary,
-                        onClick = {
-                            if (timer.phase == TimerPhase.PAUSED || isBreak) vm.startTimer() else showSetupSheet = true
-                        },
+                        onClick = { start() },
                         modifier = Modifier.weight(1f),
                         height = 56.dp,
                         glow = true,
@@ -388,7 +387,7 @@ fun FocusScreen(
                     ) {
                         Icon(Icons.Rounded.Lock, null, tint = p.proGold, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Strict Mode Locked", color = p.proGold, fontWeight = FontWeight.Medium)
+                        Text("Strict lock is on", color = p.proGold, fontWeight = FontWeight.Medium)
                     }
                 } else {
                     RegainPrimaryButton(
@@ -424,188 +423,47 @@ fun FocusScreen(
             }
         }
 
-        // Protection Mode Segmented Control (Normal | Focus | Strict)
-        item {
-            RegainSegmentedControl(
-                options = FocusProtectionMode.entries,
-                selected = timer.protectionMode,
-                labelOf = { it.label },
-                onSelect = { vm.selectProtectionMode(it) },
-                enabled = !timer.isRunning,
-                accentColor = if (timer.protectionMode == FocusProtectionMode.STRICT) p.proGold else p.primary,
-                leadingIcon = { mode, sel ->
-                    if (mode == FocusProtectionMode.STRICT) {
-                        Icon(
-                            Icons.Rounded.Lock,
-                            null,
-                            tint = if (sel) p.proGold else p.textMuted,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                    }
-                },
-            )
-        }
-
-        // Quick tools (incl. Minimalist Focus Home)
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                DockToolItem(Icons.Rounded.MusicNote, if (settings.soundVolumes.isEmpty()) "Sounds" else "${settings.soundVolumes.size} On", settings.soundVolumes.isNotEmpty(), Modifier.weight(1f)) { showSoundsSheet = true }
-                DockToolItem(Icons.Rounded.PictureInPictureAlt, "Bubble", settings.floatingBubbleEnabled, Modifier.weight(1f)) { vm.toggleFloatingBubble(!settings.floatingBubbleEnabled) }
-                DockToolItem(Icons.Rounded.Contrast, "Gray", settings.grayscaleOverlayEnabled, Modifier.weight(1f)) { vm.toggleGrayscaleOverlay(!settings.grayscaleOverlayEnabled) }
-                DockToolItem(Icons.Rounded.ScreenRotation, "Flip", settings.flipToFocusEnabled, Modifier.weight(1f)) { vm.updateSettings { it.copy(flipToFocusEnabled = !it.flipToFocusEnabled) } }
-                DockToolItem(Icons.Rounded.Home, "Calm", false, Modifier.weight(1f)) { vm.setFocusHomeOpen(true) }
-                DockToolItem(Icons.Rounded.Fullscreen, "Zen", false, Modifier.weight(1f)) { showZenFullscreen = true }
-            }
-        }
-
-        // One-tap Smart Routine Presets
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(RoutinePresets.all, key = { it.id }) { preset ->
-                    val active = settings.activeRoutineId == preset.id
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) p.primaryDim else Color.Transparent)
-                            .border(1.dp, if (active) p.primaryDim else p.surfaceBorder, RoundedCornerShape(50))
-                            .clickable { vm.applyPreset(preset) }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(preset.name, style = MaterialTheme.typography.labelMedium, color = if (active) p.primary else p.textSecondary, fontWeight = FontWeight.Medium)
+        if (timer.isRunning) {
+            item(key = "fullscreen") {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { showZenFullscreen = true }) {
+                        Text("Full screen", style = MaterialTheme.typography.labelLarge, color = p.textSecondary)
                     }
                 }
             }
         }
 
-        // Compact Daily Goal + Rega Status Ribbon
-        item {
-            GlassCard(contentPadding = 14.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GoalProgressRing(
-                        progress = goalPct,
-                        size = 52.dp,
-                        strokeWidth = 5.dp,
-                        color = p.primary,
-                        centerText = "${(goalPct * 100).toInt()}%",
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            when {
-                                isStrictActive -> "Strict Mode Engaged"
-                                timer.isRunning -> "Focusing · ${timer.subjectName}"
-                                isBreak -> "Take a calm breath"
-                                metrics.todayFocusMinutes >= settings.dailyFocusGoalMinutes -> "Daily goal complete!"
-                                settings.userName == "Focus Explorer" -> "Ready to lock in?"
-                                else -> "Ready to lock in, ${settings.userName.substringBefore(' ')}?"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = p.textPrimary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "${TimeFormatters.formatDurationShort(metrics.todayFocusMinutes)} of ${TimeFormatters.formatDurationShort(settings.dailyFocusGoalMinutes)} · ${metrics.leagueTier.label} League · Lv ${metrics.level}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = p.textMuted,
-                        )
-                    }
-                    RegaMascot(mood = regaMood, size = 46.dp)
-                }
+        // Everything else about a session sits behind one row.
+        item(key = "options") {
+            val blocking = when (timer.protectionMode) {
+                FocusProtectionMode.NORMAL -> "No app blocking"
+                FocusProtectionMode.FOCUS -> "Blocks apps"
+                FocusProtectionMode.STRICT -> "Strict lock"
             }
-        }
-
-        // Burnout Guard compassionate banner
-        if (settings.burnoutGuardEnabled && burnout.status != BurnoutStatus.HEALTHY) {
-            item {
-                GlassCard(
-                    contentPadding = 12.dp,
-                    backgroundColor = p.secondary.copy(alpha = 0.08f),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text(burnout.headline, style = MaterialTheme.typography.titleMedium, color = p.secondary, fontWeight = FontWeight.Medium)
-                            Text(burnout.recommendation, style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
-                        }
-                        if (burnout.status == BurnoutStatus.LOWER_GOAL || burnout.status == BurnoutStatus.STRETCH_GOAL) {
-                            TextButton(onClick = { vm.applySuggestedGoal(burnout.suggestedGoalMinutes) }) {
-                                Text("Apply", color = p.primary, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                }
+            val sounds = when (val n = settings.soundVolumes.size) {
+                0 -> "sounds off"
+                1 -> "1 sound on"
+                else -> "$n sounds on"
             }
-        }
-
-        // Target Exam Countdown Ribbon
-        if (settings.targetExamName.isNotBlank() && settings.targetExamEpochDay > 0L) {
-            val daysLeft = (settings.targetExamEpochDay - LocalDate.now().toEpochDay()).coerceAtLeast(0)
-            item {
-                GlassCard(
-                    contentPadding = 12.dp,
-                    onClick = { showExamDialog = true },
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("Target countdown", style = MaterialTheme.typography.labelMedium, color = p.textMuted)
-                            Text(settings.targetExamName, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                        }
-                        Text(
-                            if (daysLeft == 0L) "TODAY" else "${daysLeft}d",
-                            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                            color = p.secondary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Mini Focus World Companion Sanctuary ribbon
-        item {
-            GlassCard(contentPadding = 12.dp, onClick = { vm.selectTab(com.regain.clone.data.model.MainTab.INSIGHTS) }) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Focus World · ${world.stageName} (Lv ${world.stageLevel})", style = MaterialTheme.typography.labelLarge, color = p.textPrimary)
-                        Text("${world.floraEmojis.take(8).joinToString(" ")}  ·  ${world.totalSeeds} seeds", style = MaterialTheme.typography.bodyMedium, color = p.textSecondary)
-                    }
-                    Text("${world.treesGrown} 🌳", style = MaterialTheme.typography.titleMedium, color = p.textPrimary, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-
-        // Focus Planner grouped list
-        item {
-            GroupedSection(
-                title = "Focus Planner · ${tasks.count { it.isDone }}/${tasks.size} done",
-                trailing = {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable { showTaskDialog = true }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Add, null, tint = p.primary, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("Add", style = MaterialTheme.typography.labelMedium, color = p.primary, fontWeight = FontWeight.Medium)
-                    }
-                },
-            ) {
+            GroupedSection {
+                NavRow(Icons.Rounded.Tune, "Session options", "$blocking · $sounds") { showSetupSheet = true }
                 if (tasks.isEmpty()) {
-                    Text(
-                        "Add a task to track pomodoros against your daily goals.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = p.textMuted,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                } else {
+                    GroupDivider()
+                    NavRow(Icons.Rounded.Add, "Add a task", "Optional to-do for your sessions") { showTaskDialog = true }
+                }
+            }
+        }
+
+        if (tasks.isNotEmpty()) {
+            item(key = "tasks") {
+                GroupedSection(
+                    title = "Tasks · ${tasks.count { it.isDone }} of ${tasks.size} done",
+                    trailing = {
+                        TextButton(onClick = { showTaskDialog = true }) {
+                            Text("Add", style = MaterialTheme.typography.labelLarge, color = p.primary)
+                        }
+                    },
+                ) {
                     tasks.forEachIndexed { idx, task ->
                         Row(
                             modifier = Modifier
@@ -625,7 +483,7 @@ fun FocusScreen(
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(task.title, style = MaterialTheme.typography.bodyLarge, color = if (task.isDone) p.textMuted else p.textPrimary)
-                                Text("${task.completedPomodoros}/${task.targetPomodoros} pomodoros", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
+                                Text("${task.completedPomodoros} of ${task.targetPomodoros} sessions", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
                             }
                             if (timer.linkedTaskId == task.id) StatusPill("Active", p.primary)
                             IconButton(onClick = { vm.deleteTask(task) }, modifier = Modifier.size(28.dp)) {
@@ -648,6 +506,11 @@ fun FocusScreen(
                 showZenFullscreen = true
             },
             onDismiss = { showSetupSheet = false },
+            onOpenSounds = { showSoundsSheet = true },
+            onFullScreen = {
+                showSetupSheet = false
+                showZenFullscreen = true
+            },
         )
     }
     if (confirmStop) {
@@ -659,9 +522,6 @@ fun FocusScreen(
     }
     if (showSoundsSheet) {
         SoundMixerDialog(settings, { t, v -> vm.setSoundVolume(t, v) }, { vm.clearAllSounds() }) { showSoundsSheet = false }
-    }
-    if (showThemeSheet) {
-        ThemePickerDialog(settings, { vm.selectTheme(it) }) { showThemeSheet = false }
     }
     if (showSubjectSheet) {
         SubjectPickerDialog(
@@ -711,28 +571,5 @@ fun FocusScreen(
     }
     completedSummary?.let { summary ->
         SessionCompleteDialog(summary) { rating, note -> vm.dismissCompletedSummary(rating, note) }
-    }
-}
-
-@Composable
-private fun DockToolItem(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val p = RegainColors.palette
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (active) p.primaryDim else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, contentDescription = label, tint = if (active) p.primary else p.textSecondary, modifier = Modifier.size(19.dp))
-        Spacer(Modifier.height(3.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) p.primary else p.textMuted, maxLines = 1)
     }
 }
